@@ -1,0 +1,18 @@
+# The workflows name every action by commit hash, so nothing updates by itself.
+# Dependabot opens one pull request a month for each group below.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      go-modules:
+        patterns: ["*"]

@@ -1,0 +1,36 @@
+{{define "pf-head"}}<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.}} - printherd</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">{{end}}
+
+{{define "pf-icon"}}<svg class="i" aria-hidden="true"><use href="/static/icons.svg#{{.}}"/></svg>{{end}}
+
+{{define "pf-sidebar"}}<aside class="sidebar" id="sidebar">
+  <a class="brand" href="/"><img src="/static/logo.svg" alt="" width="28" height="28">printherd</a>
+  <nav class="nav" aria-label="Main">
+    <a href="/"{{if eq .Page "dashboard"}} aria-current="page"{{end}}>{{template "pf-icon" "grid"}}Dashboard</a>
+    <a href="/upload"{{if eq .Page "upload"}} aria-current="page"{{end}}>{{template "pf-icon" "upload"}}Upload</a>
+    <a href="/library/"{{if eq .Page "library"}} aria-current="page"{{end}}>{{template "pf-icon" "folder"}}Library</a>
+    <a href="/history"{{if eq .Page "history"}} aria-current="page"{{end}}>{{template "pf-icon" "history"}}History</a>
+    <a href="/settings"{{if eq .Page "settings"}} aria-current="page"{{end}}>{{template "pf-icon" "settings"}}Settings</a>
+  </nav>
+  <div class="foot">
+    {{if eq .Page "dashboard"}}<span class="live" id="live"><span class="dot"></span><span id="live-text">Connecting…</span></span>{{end}}
+    {{if .IsAdmin}}<div class="who"><span class="role-badge">Admin</span><form method="post" action="/logout"><button type="submit" class="link">Log out</button></form></div>
+    {{else}}<div class="who"><span class="role-plain">Guest</span><a href="/login?admin">Admin login</a></div>{{end}}
+  </div>
+</aside>{{end}}
+
+{{define "pf-split-open"}}<main class="split">
+  <div class="split-left">
+    <div class="logo-row"><img src="/static/logo.svg" alt="" width="32" height="32">printherd</div>
+    <div class="split-main">{{end}}
+
+{{define "pf-split-close"}}</div>
+  </div>
+  <div class="split-media" aria-hidden="true">
+    <video id="bgvid" muted loop playsinline preload="none" poster="/static/video/login-poster.webp" data-src="/static/video/login-printer.webm"></video>
+  </div>
+</main>
+<script src="/static/split.js" defer></script>{{end}}

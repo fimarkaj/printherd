@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/fimarkaj/printherd/security/policy
+    about: Do not open a public issue for this. The security policy says how to report it privately.
+  - name: Get help
+    url: https://github.com/fimarkaj/printherd/blob/main/SUPPORT.md
+    about: Where to look first when something does not work.

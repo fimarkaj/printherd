@@ -1,0 +1,40 @@
+{{define "start-dialog"}}<!-- Every start goes through this dialog (static/start.js). Step "file" or
+     "printers" picks what is missing; the last step asks the server's
+     bed-clear question, and only "Yes, start" starts. -->
+<dialog id="start-dialog" class="modal" aria-labelledby="start-title">
+  <div class="modal-body">
+    <div class="steps-dots" aria-hidden="true"></div>
+    <section data-step="file">
+      <h2 id="start-title">Start a print</h2>
+      <p class="modal-sub" style="margin:4px 0 12px">On printer <span id="start-on"></span>. Choose a file.</p>
+      <div class="toolbar" style="margin-bottom:8px"><span class="search" style="max-width:none">{{template "pf-icon" "search"}}<input type="search" id="start-search" placeholder="Search files" aria-label="Search files"></span></div>
+      <div class="choose" id="start-files" role="radiogroup" aria-labelledby="start-title"></div>
+      <p class="faint" id="start-nofiles" hidden>The library is empty. <a href="/upload">Upload a .gcode file</a> first.</p>
+    </section>
+    <section data-step="printers" hidden>
+      <h2>Send to printer</h2>
+      <p class="modal-sub" style="margin:4px 0 12px"><span id="start-file-1"></span>. Choose one or more free printers.</p>
+      <div class="printer-pick" id="start-printers"></div>
+      <p class="faint" id="start-none" hidden>No printer is free right now. Try again in a moment.</p>
+    </section>
+    <section data-step="confirm" hidden>
+      <div class="bedclear">
+        <div class="pic"><img src="/static/img/idle.webp" alt="An empty print bed" width="240" height="320"></div>
+        <div>
+          <h2 class="visually-hidden">Bed clear?</h2>
+          <p class="question" id="start-question"></p>
+          <p class="file">File: <span id="start-file-name" style="color:var(--text)"></span></p>
+        </div>
+      </div>
+      <p id="start-warning" class="msg warn" role="alert" hidden style="margin-top:14px"></p>
+      <p class="faint" style="margin-top:14px">Check that the last print and anything else are off the bed before you answer.</p>
+    </section>
+  </div>
+  <div class="modal-foot">
+    <button type="button" id="start-back" class="ghost-btn">Back</button>
+    <span class="spacer"></span>
+    <button type="button" data-close>Cancel</button>
+    <button type="button" id="start-next" class="primary">Next</button>
+  </div>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>{{end}}

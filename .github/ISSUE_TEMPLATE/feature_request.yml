@@ -1,0 +1,59 @@
+name: Feature request
+description: Suggest something new or a change.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        printherd is kept small: one program, stock Prusa MK3-family firmware, a local network. [docs/DESIGN.md](https://github.com/fimarkaj/printherd/blob/main/docs/DESIGN.md) says what it is for.
+
+        **Remove secrets before you post.** Issues are public. Delete the **API key** and the **setup code** from logs and screenshots, and never post `config.json`. The PrusaSlicer setup file contains the API key too.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: Describe the problem first, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: printherd version
+      description: Run `printherd -version` on the Pi, or look in Settings as an admin.
+      placeholder: v0.1.0
+    validations:
+      required: false
+  - type: input
+    id: pi
+    attributes:
+      label: Raspberry Pi model
+      description: Also name the system if it is not Raspberry Pi OS Lite 64-bit.
+      placeholder: Raspberry Pi 5, 4 GB
+    validations:
+      required: false
+  - type: dropdown
+    id: printer
+    attributes:
+      label: Printer model
+      options:
+        - MK3
+        - MK3S
+        - MK3S+
+        - Simulated printer (-sim)
+        - Another printer (say which one in the text)
+    validations:
+      required: false
+  - type: input
+    id: firmware
+    attributes:
+      label: Printer firmware version
+      description: On the printer's screen, under **Support**.
+      placeholder: 3.14.1
+    validations:
+      required: false

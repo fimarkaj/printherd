@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{template "pf-head" "Library"}}
+<script src="/static/app.js" defer></script>
+<script type="module" src="/static/gcode-view.js"></script>
+<script src="/static/start.js" defer></script>
+<script src="/static/preview.js" defer></script>
+<script src="/static/library.js" defer></script>
+</head>
+<body>
+<div class="app">
+  {{template "pf-sidebar" .}}
+  <main class="main">
+    <div id="offline-banner" class="banner"{{if not .Library.Offline}} hidden{{end}}>{{template "pf-icon" "server-off"}}{{.Library.OfflineText}} Uploads and Start are refused; printers keep reporting.</div>
+    <div id="list-view">
+      <div class="page-head">
+        <div>
+          <h1>Library</h1>
+          <p class="sub">{{.Library.Subtitle}}</p>
+        </div>
+        <div class="head-tools">
+          <span class="space-line" id="space-line" hidden><span class="progress"><span class="bar" id="space-bar" style="display:block"></span></span><span id="space"></span></span>
+          <a class="btn primary" href="/upload">{{template "pf-icon" "upload"}}Upload</a>
+        </div>
+      </div>
+      <div class="toolbar">
+        <span class="search">{{template "pf-icon" "search"}}<input type="search" id="q" placeholder="Search files" aria-label="Search files"></span>
+        <select id="sort" aria-label="Sort by">
+          <option value="new">Newest first</option>
+          <option value="name">Name</option>
+          <option value="time">Print time</option>
+          <option value="size">Size</option>
+        </select>
+      </div>
+      <nav class="crumbs" id="crumbs" aria-label="Folder" hidden></nav>
+      <div class="table">
+        <table>
+          <thead><tr><th>File</th><th class="hide-phone">Print time</th><th class="hide-phone">Material</th><th class="hide-phone">Size</th><th class="hide-phone">Added</th><th></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="preview-view" hidden>
+      <div class="page-head">
+        <div>
+          <button type="button" class="ghost-btn" id="back" style="margin:-8px 0 6px -12px">{{template "pf-icon" "arrow-left"}}Library</button>
+          <h1>File preview</h1>
+        </div>
+      </div>
+      <div id="preview"></div>
+    </div>
+  </main>
+</div>
+{{if .IsAdmin}}<template id="admin-tools">
+  <button type="button" class="icon-btn ghost-btn" data-tool="delete-row" data-delete="" aria-label="Delete">{{template "pf-icon" "trash"}}</button>
+  <button type="button" class="danger" data-tool="delete-file" data-delete="">{{template "pf-icon" "trash"}}Delete file</button>
+</template>{{end}}
+{{template "start-dialog"}}
+</body>
+</html>

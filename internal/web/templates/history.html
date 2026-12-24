@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{template "pf-head" "History"}}
+<script src="/static/app.js" defer></script>
+<script src="/static/history.js" defer></script>
+</head>
+<body>
+<div class="app">
+  {{template "pf-sidebar" .}}
+  <main class="main">
+    <div class="page-head">
+      <div>
+        <h1>History</h1>
+        <p class="sub">Every print on every printer, newest first.</p>
+      </div>
+    </div>
+    <div id="partial" class="banner" hidden>{{template "pf-icon" "alert"}}<span></span></div>
+    <div class="toolbar">
+      <select id="printer" aria-label="Printer">
+        <option value="">All printers</option>
+      </select>
+      <div class="seg" id="outcome" role="group" aria-label="Outcome"></div>
+      <span class="faint" id="count" style="margin-left:auto"></span>
+    </div>
+    <div class="table">
+      <table>
+        <thead><tr><th>File</th><th>Printer</th><th class="hide-phone">Started</th><th class="hide-phone">Took</th><th class="hide-phone">Sent from</th><th>Outcome</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="6" class="empty-row">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </main>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

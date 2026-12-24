@@ -1,0 +1,17 @@
+{{define "session-expired.html"}}<!doctype html>
+<html lang="en">
+<head>
+{{template "pf-head" "Session expired"}}
+</head>
+<body>
+{{template "pf-split-open"}}
+      <p class="code">Admin session ended</p>
+      <h1>You've been logged out</h1>
+      <p class="sub">Session expired: admin logins end after 12 hours, or when the password changes. Nothing was lost, and the printers kept printing.</p>
+      <div class="split-actions">
+        <a class="btn primary" href="/login?admin">{{template "pf-icon" "lock"}}Log in again</a>
+        {{if .Guests}}<form method="post" action="/login/guest"><button type="submit" class="ghost-btn" style="width:100%">Continue as guest</button></form>{{end}}
+      </div>
+{{template "pf-split-close"}}
+</body>
+</html>{{end}}

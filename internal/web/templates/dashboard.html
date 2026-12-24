@@ -1,0 +1,93 @@
+{{define "card" -}}
+<article class="{{.Class}}" id="card-{{.ID}}" data-id="{{.ID}}" data-alert-id="{{.AlertID}}" tabindex="0" aria-label="Printer {{.Name}}, {{.StateLabel}}">
+  <div class="pic{{if .Dim}} dim{{end}}">
+    <img class="on" src="/static/img/{{or .Pic "idle"}}.webp" alt="" width="240" height="320">
+    <div class="model" aria-hidden="true"></div>
+    <span class="badge-icon"{{if not .Badge}} hidden{{end}}><svg class="i"><use href="/static/icons.svg#{{or .Badge "unplug"}}"/></svg></span>
+    <label class="pick" title="Select for a multi-start"><input type="checkbox" data-pick aria-label="Select {{.Name}}"{{if not .CanStart}} disabled{{end}}></label>
+  </div>
+  <div class="body">
+    <div class="top-row">
+      <h2 class="num" data-f="name">{{.Name}}</h2>
+      <span class="state"><span class="dot"></span><span data-f="stateLabel">{{.StateLabel}}</span></span>
+    </div>
+    <span class="pi-tag" data-show="pi" title="On a linked Pi"{{if not .Pi}} hidden{{end}}>On <span data-f="pi">{{.Pi}}</span></span>
+    <div class="clash" data-show="clash" data-f="clash" role="status"{{if not .Clash}} hidden{{end}}>{{.Clash}}</div>
+    <div class="main-line">
+      <div class="free-big" data-show="free"{{if not .Free}} hidden{{end}}>Free</div>
+      <div class="big" data-show="job"{{if not .HasJob}} hidden{{end}}><span class="pct" data-f="pct">{{.Pct}}</span><span class="done-at" data-show="doneAt"{{if or (not .DoneAt) (eq .Alert "finished")}} hidden{{end}}>done <b data-f="doneAt">{{.DoneAt}}</b></span></div>
+      <div class="progress" data-show="job" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Percent}}"{{if not .HasJob}} hidden{{end}}><div class="bar" style="transform: scaleX({{.Scale}})"></div></div>
+      <div class="card-note" data-show="note" data-f="note"{{if not .Note}} hidden{{end}}>{{.Note}}</div>
+      <div class="card-file" data-show="file" data-f="file" title="{{.File}}"{{if or (not .HasJob) .Note}} hidden{{end}}>{{.File}}</div>
+      <div class="card-hint" data-show="hint" data-f="hint"{{if not .Hint}} hidden{{end}}>{{.Hint}}</div>
+    </div>
+  </div>
+</article>
+{{- end}}<!doctype html>
+<html lang="en">
+<head>
+{{template "pf-head" "Printers"}}
+<script src="/static/app.js" defer></script>
+<script type="module" src="/static/gcode-view.js"></script>
+<script src="/static/start.js" defer></script>
+<script src="/static/dashboard.js" defer></script>
+</head>
+<body>
+<div class="app">
+  {{template "pf-sidebar" .}}
+  <main class="main">
+    <div id="offline-banner" class="banner"{{if not .Library.Offline}} hidden{{end}}>{{template "pf-icon" "server-off"}}{{.Library.OfflineText}} Uploads and Start are refused; printers keep reporting.</div>
+    <div id="disk-banner" class="banner"{{if not .Library.Warn}} hidden{{end}}>{{template "pf-icon" "alert"}}<span>Disk is {{.Library.UsedPct}}% full: delete old files.</span></div>
+    <div id="settings-banner" class="banner"{{if not .Library.SettingsMissing}} hidden{{end}}>{{template "pf-icon" "alert"}}Settings storage missing: changes are kept in memory only and are lost on restart.</div>
+    <div class="page-head">
+      <div>
+        <h1>Printers</h1>
+        <p class="sub">Free printers come first; tap one to start a print. Tap any other printer for details.</p>
+      </div>
+      <div class="head-tools">
+        <div class="seg" id="filter" role="group" aria-label="Show printers"></div>
+        <button type="button" id="enable-alerts" hidden title="Show a notification when a print finishes, fails, loses its connection or needs someone at the printer">{{template "pf-icon" "bell"}}Enable alerts</button>
+        <a class="btn primary" id="primary-action" href="/upload">{{template "pf-icon" "upload"}}<span>Upload a file</span></a>
+      </div>
+    </div>
+    <section id="cards" class="cards" aria-label="Printers">
+      {{range .Cards}}
+      {{template "card" .}}
+      {{else}}
+      <p class="empty" id="no-printers">No printers found. Connect a printer to the Pi with a USB cable and switch it on. It appears here within a few seconds.</p>
+      {{end}}
+    </section>
+  </main>
+</div>
+
+<template id="card-template">{{template "card" .Blank}}</template>
+
+<!-- Printer detail panel: slides in from the right, a full-screen sheet on
+     phones. The script fills it from the card's data. -->
+<dialog class="sheet" id="panel" aria-labelledby="panel-title">
+  <div class="sheet-head">
+    <h2 id="panel-title" tabindex="-1"></h2>
+    <span class="pill" id="panel-state"><span class="dot"></span><span></span></span>
+    <span class="spacer"></span>
+    <button type="button" class="icon-btn ghost-btn" data-close-panel aria-label="Close">{{template "pf-icon" "x"}}</button>
+  </div>
+  <div class="sheet-tabs">
+    <div class="seg" role="group" aria-label="Panel">
+      <button type="button" data-tab="now" aria-pressed="true">Now</button>
+      <button type="button" data-tab="history" aria-pressed="false">History</button>
+    </div>
+  </div>
+  <div class="sheet-body" id="panel-now"></div>
+  <div class="sheet-body" id="panel-history" hidden></div>
+  <div class="sheet-foot" id="panel-foot"></div>
+</dialog>
+
+{{if .IsAdmin}}<template id="admin-tools">
+  <button type="button" class="primary" data-tool="clear-error" data-action="clear-error">Clear error</button>
+  <button type="button" data-tool="restart" data-action="restart" data-confirm="">{{template "pf-icon" "refresh"}}Restart</button>
+  <button type="button" data-tool="identify" data-action="identify" title="Show this printer's name on its screen and beep">{{template "pf-icon" "bell-ring"}}Identify</button>
+  <a class="btn ghost-btn" data-tool="name" href="/settings/name-printers">{{template "pf-icon" "hash"}}Name</a>
+</template>{{end}}
+{{template "start-dialog"}}
+</body>
+</html>

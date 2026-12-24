@@ -1,0 +1,24 @@
+# Build output
+/dist/
+*.exe
+*.test
+*.out
+
+# Files of a local run. config.json holds the password hash and the API key.
+/devdata/
+config.json
+history.jsonl
+*.log
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local files of Claude Code
+.claude/worktrees/
+.claude/settings.local.json

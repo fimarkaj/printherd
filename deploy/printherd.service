@@ -1,0 +1,60 @@
+# systemd unit for printherd.
+# Install to /etc/systemd/system/printherd.service (see docs/INSTALL.md).
+#
+# G-code is stored in /var/lib/printherd/library, a normal folder on the Pi.
+# To use a network share instead, leave this file as it is and add
+# deploy/printherd-share.conf as a drop-in (see docs/WINDOWS-SHARE.md).
+
+[Unit]
+Description=printherd print farm controller
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=printherd
+Group=printherd
+SupplementaryGroups=dialout
+ExecStart=/usr/local/bin/printherd -settings-dir /var/lib/printherd -library-dir /var/lib/printherd/library -staging-dir /run/printherd -listen :80
+# Settings and G-code live on the Pi's disk: systemd creates /var/lib/printherd
+# for the printherd user, and the program creates library/ in it. Print copies live in RAM: /run/printherd is created at start
+# and removed at stop.
+StateDirectory=printherd
+StateDirectoryMode=0750
+RuntimeDirectory=printherd
+RuntimeDirectoryMode=0750
+Restart=always
+RestartSec=3
+# Ctrl+C-equivalent for graceful shutdown. Stopping the service ends
+# any running print: printherd tries for up to 8 s to turn the heaters off, then
+# closes the serial ports. Up to 5 s for open web requests come before that, so
+# keep TimeoutStopSec at 20 or more.
+KillSignal=SIGINT
+TimeoutStopSec=20
+
+# Logs: stdout and stderr go to journald.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=printherd
+
+# Bind port 80 (http://printherd.local) without running as root.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+# Hardening. The only writable paths are /var/lib/printherd (StateDirectory:
+# settings and library) and the staging dir /run/printherd (RuntimeDirectory).
+# systemd makes both writable by itself. A library anywhere else also needs a
+# ReadWritePaths= line. Serial devices stay visible (no
+# PrivateDevices) so /dev/ttyACM* and /dev/serial/by-id work.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{template "pf-head" "Upload"}}
+<script src="/static/app.js" defer></script>
+<script type="module" src="/static/gcode-view.js"></script>
+<script src="/static/start.js" defer></script>
+<script src="/static/preview.js" defer></script>
+<script src="/static/upload.js" defer></script>
+</head>
+<body>
+<div class="app">
+  {{template "pf-sidebar" .}}
+  <main class="main">
+    <div id="offline-banner" class="banner"{{if not .Library.Offline}} hidden{{end}}>{{template "pf-icon" "server-off"}}{{.Library.OfflineText}} Uploads and Start are refused; printers keep reporting.</div>
+    <div class="page-head">
+      <div>
+        <h1>Upload</h1>
+        <p class="sub" id="up-sub">Add a G-code file to the library, check it in 3D, then send it to a printer.</p>
+      </div>
+      <div class="head-tools"><button type="button" id="another" hidden>{{template "pf-icon" "upload"}}Upload another</button></div>
+    </div>
+
+    <label class="dropzone" id="drop">
+      <input type="file" id="file-input" accept=".gcode" multiple>
+      <span class="ring">{{template "pf-icon" "upload"}}</span>
+      <strong>Drop .gcode files here</strong>
+      <span class="muted">or <u>choose files</u> on this computer. Slice in PrusaSlicer first.</span>
+      <span class="faint" id="space" style="font-size:12px">{{if .Library.Offline}}Library offline{{else}}{{.Library.Space}}{{end}}</span>
+    </label>
+
+    <div class="uploading" id="uploading" hidden>
+      <div class="row"><span style="font-weight:500" id="up-name"></span><span class="muted" id="up-pct">0%</span></div>
+      <div class="progress"><div class="bar" id="up-bar"></div></div>
+      <span class="faint" id="up-note">Copying to the library…</span>
+    </div>
+
+    <div id="preview" hidden></div>
+  </main>
+</div>
+{{template "start-dialog"}}
+</body>
+</html>

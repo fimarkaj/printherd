@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.webp binary
+*.webm binary
+*.png binary
+
+# Copied unchanged from other projects.
+internal/web/static/vendor/** linguist-vendored

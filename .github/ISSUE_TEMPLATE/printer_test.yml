@@ -1,0 +1,81 @@
+name: Printer test result
+description: You ran checks from the hardware test list on a real printer.
+title: "Test result: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Results from real printers are what this project needs most, also when everything worked.
+
+        The checks are in [docs/HARDWARE-TEST.md](https://github.com/fimarkaj/printherd/blob/main/docs/HARDWARE-TEST.md). **Read its part "For your safety" first, and stay beside the printer.**
+
+        **Remove secrets before you post.** Issues are public. Delete the **API key** and the **setup code** from logs and screenshots, and never post `config.json`. The PrusaSlicer setup file contains the API key too.
+  - type: input
+    id: version
+    attributes:
+      label: printherd version
+      description: Run `printherd -version` on the Pi, or look in Settings as an admin.
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: input
+    id: pi
+    attributes:
+      label: Raspberry Pi model
+      description: Also name the system if it is not Raspberry Pi OS Lite 64-bit.
+      placeholder: Raspberry Pi 5, 4 GB
+    validations:
+      required: true
+  - type: dropdown
+    id: printer
+    attributes:
+      label: Printer model
+      options:
+        - MK3
+        - MK3S
+        - MK3S+
+        - Another printer (say which one in the text)
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Printer firmware version
+      description: On the printer's screen, under **Support**.
+      placeholder: 3.14.1
+    validations:
+      required: true
+  - type: input
+    id: usb
+    attributes:
+      label: USB hub and cable
+      description: Which hub, if any, and whether the cable blocks the 5 V line.
+    validations:
+      required: false
+  - type: textarea
+    id: results
+    attributes:
+      label: Results
+      description: One line for each check that you did. Use its name from the list, then "passed" or "failed", then what you saw.
+      placeholder: |
+        A print from start to finish: passed. No "no ok, resending" lines.
+        Cancel while heating: failed. The bed target stayed at 60.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "The part of the serial log that shows it. **Remove the API key and the setup code first.**"
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before you send
+      options:
+        - label: I did these checks myself on a real printer.
+          required: true
+        - label: I removed the API key and the setup code from everything I posted.
+          required: true

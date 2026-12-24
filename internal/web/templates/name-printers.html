@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+{{template "pf-head" "Name the printers"}}
+<script src="/static/app.js" defer></script>
+<script src="/static/name-printers.js" defer></script>
+</head>
+<body>
+<div class="app">
+  {{template "pf-sidebar" .}}
+  <main class="main">
+    <div class="narrow">
+      <div class="page-head">
+        <div>
+          <a class="btn ghost-btn" href="/settings#printers" style="margin:-8px 0 6px -12px">{{template "pf-icon" "arrow-left"}}Settings</a>
+          <h1>Name the printers</h1>
+          <p class="sub" style="max-width:62ch">One printer at a time. The one you are naming shows <b>Name me</b> on its screen; if it is idle it also beeps every couple of seconds until you type its name. Nothing is unplugged and nothing restarts. Leaving this page stops the beeping.</p>
+        </div>
+      </div>
+      <div class="sections">
+        <section class="panel" id="wizard" hidden>
+          <div class="progress-dots" id="dots" aria-hidden="true"></div>
+          <div class="namer">
+            <div class="pic"><img id="w-art" src="/static/img/idle.webp" alt="" width="240" height="320"></div>
+            <div>
+              <p class="faint" id="step"></p>
+              <p style="font-size:16px;margin-top:2px">Now called <b id="current" style="font-weight:600"></b> <span id="state" class="faint"></span></p>
+              <div class="lcd" id="lcd">
+                <span class="bell">{{template "pf-icon" "bell-ring"}}</span>
+                <span><span>Name me</span><small id="lcd-sub">Find the printer that says this, and type the name you want for it.</small></span>
+              </div>
+              <form id="name-form" autocomplete="off">
+                <input type="text" class="name-input" id="name" maxlength="24" required aria-label="New name for this printer" inputmode="text" spellcheck="false" placeholder="#">
+                <button type="submit" class="primary" id="save">Save and next</button>
+                <button type="button" class="ghost-btn" id="skip">Skip</button>
+              </form>
+              <p class="msg" id="msg" role="status" hidden style="margin-top:14px"></p>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" id="done" hidden>
+          <h2>That was the last printer</h2>
+          <p id="summary"></p>
+          <div class="form-actions"><a class="btn primary" href="/">Back to the dashboard</a><button type="button" id="again">Go through them again</button></div>
+        </section>
+
+        <section class="panel" id="empty" hidden>
+          <h2>No printers yet</h2>
+          <p>No printer has appeared on the dashboard. Plug one in, wait a few seconds and reload this page.</p>
+        </section>
+
+        <section class="panel" id="olds-section" hidden>
+          <h2>Old names</h2>
+          <p>A printer's old name keeps working in PrusaSlicer, so renaming never breaks a profile. Remove an old name when nobody uses it any more; then it can be given to another printer.</p>
+          <div class="rows" id="olds"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+<script type="application/json" id="printers-data">{{.JSON}}</script>
+</body>
+</html>

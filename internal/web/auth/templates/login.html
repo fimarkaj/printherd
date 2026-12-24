@@ -1,0 +1,52 @@
+{{define "login.html"}}<!doctype html>
+<html lang="en">
+<head>
+{{template "pf-head" (or (and .StorageMissing "Storage missing") (and .Setup "Set password") "Welcome")}}
+</head>
+<body>
+{{template "pf-split-open"}}
+      {{if .StorageMissing}}
+      <h1>Storage missing</h1>
+      <p class="msg err" role="alert" style="margin-top:16px">{{template "pf-icon" "alert"}}Settings storage missing: check the settings folder.</p>
+      <p class="sub">No dashboard password has been set, and printherd cannot write its settings folder (<code>-settings-dir</code>, normally <code>/var/lib/printherd</code> on the Pi), so a password could not be saved. Printers keep running. Once the folder is writable, restart the printherd service while no printer is busy: a restart ends any running print, including one started from the printer's knob.</p>
+      {{else}}
+      <h1>Welcome to the print farm</h1>
+      <p class="sub">Upload a sliced file, pick a free printer and print.{{if .Guests}} No account needed.{{end}}</p>
+      {{with .Warning}}<p class="msg warn" style="margin-top:16px">{{template "pf-icon" "alert"}}{{.}}</p>{{end}}
+      {{if .Guests}}
+      <form method="post" action="/login/guest">
+        <input type="hidden" name="next" value="{{.Next}}">
+        <button type="submit" class="primary big-btn" id="guest">{{template "pf-icon" "play"}}Continue as guest</button>
+      </form>
+      <button type="button" class="ghost-btn or-admin" id="admin-toggle" aria-expanded="{{if .Error}}true{{else}}false{{end}}" aria-controls="admin-form"{{if .Error}} hidden{{end}}>{{template "pf-icon" "lock"}}Admin login</button>
+      {{end}}
+      <form class="admin-form{{if .Setup}} first-run{{end}}" id="admin-form" method="post" action="/login"{{if and .Guests (not .Error)}} hidden{{end}}>
+        <input type="hidden" name="next" value="{{.Next}}">
+        {{if .Setup}}
+        <h2>Set a password for the admin</h2>
+        <p class="sub">First run. Type the setup code, then choose the admin password, at least {{.MinLen}} characters.</p>
+        <p class="sub">The setup code is in the program's log on the Pi. Run <code>journalctl -u printherd</code> there and take the newest one. If you started printherd by hand, look in that window. The code changes at every start.</p>
+        {{else}}
+        <h2>Admin login</h2>
+        <p class="sub">For whoever runs the farm: settings, names and fixing errors.</p>
+        {{end}}
+        {{with .Error}}<p class="msg err" role="alert">{{template "pf-icon" "alert"}}{{.}}</p>{{end}}
+        {{if .Setup}}
+        <label class="field" for="code">Setup code</label>
+        <div class="pw{{if .BadCode}} bad{{end}}"><input id="code" name="code" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" required></div>
+        {{end}}
+        <label class="field" for="password">{{if .Setup}}New password{{else}}Password{{end}}</label>
+        <div class="pw{{if and .Error (not .BadCode)}} bad{{end}}">
+          <input id="password" name="password" type="password"{{if .Setup}} minlength="{{.MinLen}}" autocomplete="new-password"{{else}} autocomplete="current-password"{{end}} required>
+          <button type="button" class="eye" id="eye" aria-label="Show password" aria-pressed="false">{{template "pf-icon" "eye"}}</button>
+        </div>
+        {{if .Setup}}
+        <label class="field" for="confirm">Repeat password</label>
+        <div class="pw"><input id="confirm" name="confirm" type="password" minlength="{{.MinLen}}" autocomplete="new-password" required></div>
+        {{end}}
+        <button type="submit" id="admin-submit"{{if not .Guests}} class="primary"{{end}}>{{if .Setup}}Set password{{else}}Log in{{end}}</button>
+      </form>
+      {{end}}
+{{template "pf-split-close"}}
+</body>
+</html>{{end}}

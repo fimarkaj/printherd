@@ -1,0 +1,148 @@
+{{define "settings.html"}}<!doctype html>
+<html lang="en">
+<head>
+{{template "pf-head" "Settings"}}
+<script src="/static/app.js" defer></script>
+{{if .IsAdmin}}<script src="/static/settings.js" defer></script>{{end}}
+</head>
+<body>
+<div class="app">
+  {{template "pf-sidebar" .}}
+  <main class="main">
+    <div class="narrow">
+      <div class="page-head">
+        <div>
+          <h1>Settings</h1>
+          {{if .IsAdmin}}<p class="sub">Shared by everyone who uses this farm. Changes apply at once; no printer restarts.</p>
+          {{else}}<p class="sub">The farm's settings are changed by the admin.</p>{{end}}
+        </div>
+      </div>
+      <div class="sections">
+        {{with .Warning}}<p class="msg warn">{{template "pf-icon" "alert"}}{{.}}</p>{{end}}
+        {{with .Message}}<p class="msg ok" role="status">{{template "pf-icon" "check"}}{{.}}</p>{{end}}
+        {{with .Error}}<p class="msg err" role="alert">{{template "pf-icon" "alert"}}{{.}}</p>{{end}}
+
+        {{if .IsAdmin}}
+        <section class="panel" id="prusaslicer">
+          <h2>PrusaSlicer setup</h2>
+          <p>Adds every farm printer to PrusaSlicer at once, with the address and API key filled in. Do it once on each computer that has PrusaSlicer.</p>
+          <div class="setup">
+            <ol class="steps">
+              <li><span>Download the setup file. It holds the API key: whoever has the file can control the printers, so delete it after the import.</span></li>
+              <li><span>In PrusaSlicer choose <b>File, Import, Import Config Bundle</b> and pick the file.</span></li>
+              <li><span>Pick a printer at the top, named <b>Farm &lt;name&gt;</b>. "Upload and print" now sends to it.</span></li>
+            </ol>
+            <div class="download">
+              <span class="f">{{template "pf-icon" "file"}}printherd-bundle.ini</span>
+              <a class="btn primary" href="/settings/prusaslicer-bundle.ini" download="printherd-bundle.ini">{{template "pf-icon" "download"}}Download setup</a>
+              <small>After a new API key, delete the Farm printers in PrusaSlicer, then download and import it again.</small>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" id="allow">
+          <h2>Who can print, and how</h2>
+          <div class="rows">
+            <form class="row" method="post" action="/settings"{{if not .DirectStart}} data-confirm="Let PrusaSlicer start prints directly? A print can then start onto a part that is still lying on the bed."{{end}}>
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="action" value="set_direct_start">
+              <input type="hidden" name="value" value="{{if .DirectStart}}off{{else}}on{{end}}">
+              <span class="grow">
+                <span class="title">Allow PrusaSlicer to start prints directly: {{if .DirectStart}}on{{else}}off{{end}}</span>
+                <span class="sub">On: "Upload and print" starts a free printer at once, and nobody is asked if the bed is clear. <b>A print can start onto a part that is still lying on the bed.</b> Off: the file is uploaded and waits as "Ready to start" until someone starts it on the dashboard.</span>
+                {{if .DirectStartByUpgrade}}<span class="sub">It is on because this farm was upgraded from a version that always worked this way. On a new install it is off.</span>{{end}}
+              </span>
+              <button type="submit">{{if .DirectStart}}Turn off{{else}}Turn on{{end}}</button>
+            </form>
+            <form class="row" method="post" action="/settings"{{if not .Guests}} data-confirm="Allow guests without a password? Everyone who can reach this address can then upload files, and start and cancel prints."{{end}}>
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <input type="hidden" name="action" value="set_guests">
+              <input type="hidden" name="value" value="{{if .Guests}}off{{else}}on{{end}}">
+              <span class="grow">
+                <span class="title">Allow guests without a password: {{if .Guests}}on{{else}}off{{end}}</span>
+                <span class="sub">On: everyone who can reach this address can upload files, and start, pause and cancel prints. Off: the dashboard needs the admin password, and guests who are using it now are stopped at once. Running prints go on.</span>
+                {{if .GuestsByUpgrade}}<span class="sub">It is on because this farm was upgraded from a version that always worked this way. On a new install it is off.</span>{{end}}
+              </span>
+              <button type="submit">{{if .Guests}}Turn off{{else}}Turn on{{end}}</button>
+            </form>
+          </div>
+        </section>
+
+        <section class="panel" id="printers">
+          <h2>Find and name printers</h2>
+          <p>Tap a number: that printer shows "I am &lt;name&gt;" on its screen and beeps (a printing printer only shows the message). To name every printer in turn, use the naming wizard.</p>
+          <div class="identify-grid" id="identify" aria-live="polite"></div>
+          <div class="form-actions"><a class="btn primary" href="/settings/name-printers">{{template "pf-icon" "hash"}}Name the printers</a></div>
+        </section>
+
+        <section class="panel" id="linked">
+          <h2>Linked Pis</h2>
+          <p>Another Pi running printherd: its printers show on this dashboard, and PrusaSlicer sends to them through this Pi's address. Enter its address and the API key from its own Settings page. Its own dashboard keeps working.</p>
+          <div class="rows">
+            {{range .Links}}
+            <form class="row" method="post" action="/settings" data-confirm="Unlink {{.Label}}? Its printers leave this dashboard; they keep working on their own.">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="action" value="remove_link">
+              <input type="hidden" name="slug" value="{{.Slug}}">
+              <span class="grow"><span class="title">{{.Label}}</span><span class="sub">{{.URL}}, key {{.KeyHint}}</span></span>
+              <button type="submit" class="danger">Remove</button>
+            </form>
+            {{else}}
+            <div class="row"><span class="grow sub">No linked Pis.</span></div>
+            {{end}}
+          </div>
+          <form method="post" action="/settings" class="form-grid">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="action" value="add_link">
+            <div><label class="field" for="link-label">Label</label><input id="link-label" name="label" maxlength="24" placeholder="Pi 2" value="{{.LinkForm.Label}}" required></div>
+            <div><label class="field" for="link-url">Address</label><input id="link-url" name="url" type="url" placeholder="http://192.0.2.200" value="{{.LinkForm.URL}}" required></div>
+            <div class="full"><label class="field" for="link-key">Its API key</label><input id="link-key" name="api_key" autocomplete="off" required></div>
+            <div class="form-actions full"><button type="submit">{{template "pf-icon" "link"}}Link Pi</button></div>
+          </form>
+        </section>
+
+        <section class="panel" id="api-key">
+          <h2>API key</h2>
+          <p>PrusaSlicer sends files with this key. The setup file above already contains it. In PrusaSlicer a printer is a physical printer with host type OctoPrint, the address <code>http://&lt;this host&gt;/printer/&lt;name&gt;</code> and this key.</p>
+          <div class="key-row">
+            <code class="key" id="key" data-key="{{.APIKey}}">••••••••••••••••••••</code>
+            <button type="button" id="show-key">Show</button>
+            <button type="button" class="icon-btn" id="copy-key" aria-label="Copy key" title="Copy key">{{template "pf-icon" "copy"}}</button>
+          </div>
+          <form method="post" action="/settings" class="form-actions" data-confirm="Generate a new API key? PrusaSlicer will stop uploading until each computer has the new key.">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="action" value="regenerate_key">
+            <button type="submit" class="danger">{{template "pf-icon" "refresh"}}Generate new key</button>
+          </form>
+        </section>
+
+        <section class="panel" id="password">
+          <h2>Change password</h2>
+          <p>Changing the password logs out every other browser.</p>
+          <form method="post" action="/settings" class="form-grid">
+            <input type="hidden" name="csrf" value="{{.CSRF}}">
+            <input type="hidden" name="action" value="change_password">
+            <div class="full"><label class="field" for="current">Current password</label><input id="current" name="current" type="password" autocomplete="current-password" required></div>
+            <div><label class="field" for="password-new">New password</label><input id="password-new" name="password" type="password" minlength="{{.MinLen}}" autocomplete="new-password" required></div>
+            <div><label class="field" for="confirm">Repeat new password</label><input id="confirm" name="confirm" type="password" minlength="{{.MinLen}}" autocomplete="new-password" required></div>
+            <div class="form-actions full"><button type="submit" class="primary">Change password</button></div>
+          </form>
+        </section>
+
+        <p class="faint" style="display:flex;align-items:center;gap:10px">Logged in as admin. <form method="post" action="/logout" style="margin:0"><button type="submit" class="link">Log out</button></form></p>
+        {{with .Version}}<p class="faint" id="version">printherd version {{.}}</p>{{end}}
+        {{else}}
+        <section class="panel" id="guest">
+          <h2>You're using the farm as a guest</h2>
+          <p>You can upload files, start prints on free printers, and pause, resume or cancel them. You don't need to set anything here.</p>
+          <p>To print a model, slice it in PrusaSlicer, export the G-code and drop the file on the <a href="/upload">Upload</a> page. To send files straight from PrusaSlicer on this computer, ask the admin to set it up.</p>
+        </section>
+        <p class="faint"><a href="/login?admin">Admin login</a></p>
+        {{end}}
+      </div>
+    </div>
+  </main>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>{{end}}
