@@ -39,6 +39,15 @@
     <div id="offline-banner" class="banner"{{if not .Library.Offline}} hidden{{end}}>{{template "pf-icon" "server-off"}}{{.Library.OfflineText}} Uploads and Start are refused; printers keep reporting.</div>
     <div id="disk-banner" class="banner"{{if not .Library.Warn}} hidden{{end}}>{{template "pf-icon" "alert"}}<span>Disk is {{.Library.UsedPct}}% full: delete old files.</span></div>
     <div id="settings-banner" class="banner"{{if not .Library.SettingsMissing}} hidden{{end}}>{{template "pf-icon" "alert"}}Settings storage missing: changes are kept in memory only and are lost on restart.</div>
+    {{if and .SetupBar .IsAdmin}}
+    <div class="setup-bar">
+      <a href="/setup"><b>Finish setting up</b>{{template "pf-icon" "chevron-right"}}<span>Names, PrusaSlicer and a first print</span></a>
+      <form method="post" action="/setup/finish">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button type="submit" class="ghost-btn icon-btn" aria-label="Dismiss the setup reminder" title="Dismiss. You can open the setup page again from Settings.">{{template "pf-icon" "x"}}</button>
+      </form>
+    </div>
+    {{end}}
     <div class="page-head">
       <div>
         <h1>Printers</h1>

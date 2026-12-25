@@ -25,7 +25,7 @@
         {{if .IsAdmin}}
         <section class="panel" id="prusaslicer">
           <h2>PrusaSlicer setup</h2>
-          <p>Adds every farm printer to PrusaSlicer at once, with the address and API key filled in. Do it once on each computer that has PrusaSlicer.</p>
+          <p>Adds every farm printer to PrusaSlicer at once, with the address and API key filled in. Do it once on each computer that has PrusaSlicer. Each printer counts as an MK3S or MK3S+ with a 0.4 mm nozzle until you <a href="/setup?step=slicer#slicer">choose its model and nozzle</a>.</p>
           <div class="setup">
             <ol class="steps">
               <li><span>Download the setup file. It holds the API key: whoever has the file can control the printers, so delete it after the import.</span></li>
@@ -129,6 +129,7 @@
           </form>
         </section>
 
+        <p class="faint"><a href="/setup">Open the setup page</a></p>
         <p class="faint" style="display:flex;align-items:center;gap:10px">Logged in as admin. <form method="post" action="/logout" style="margin:0"><button type="submit" class="link">Log out</button></form></p>
         {{with .Version}}<p class="faint" id="version">printherd version {{.}}</p>{{end}}
         {{else}}

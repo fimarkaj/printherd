@@ -93,8 +93,8 @@ func TestSlicerBundle(t *testing.T) {
 			"host_type":        "octoprint",
 			"print_host":       "http://" + host + "/printer/" + url.PathEscape(name),
 			"printhost_apikey": key,
-			"preset_name":      "Original Prusa i3 MK3S",
-			"preset_names":     `"Original Prusa i3 MK3S"`,
+			"preset_name":      "Original Prusa i3 MK3S & MK3S+",
+			"preset_names":     `"Original Prusa i3 MK3S & MK3S+"`,
 		} {
 			if sec[k] != v {
 				t.Errorf("%s: %s = %q, want %q", name, k, sec[k], v)
@@ -186,5 +186,28 @@ func TestSlicerBundleNeedsRealLogin(t *testing.T) {
 	}
 	if _, body = get("/", cookie); strings.Contains(body, key) {
 		t.Error("the dashboard page contains the API key")
+	}
+}
+
+func TestSlicerPresetForEveryModelAndNozzle(t *testing.T) {
+	// The names in Prusa's vendor profile PrusaResearch 2.5.20.
+	for _, tc := range []struct{ model, nozzle, want string }{
+		{"mk3", "0.25", "Original Prusa i3 MK3 0.25 nozzle"},
+		{"mk3", "0.4", "Original Prusa i3 MK3"},
+		{"mk3", "0.6", "Original Prusa i3 MK3 0.6 nozzle"},
+		{"mk3", "0.8", "Original Prusa i3 MK3 0.8 nozzle"},
+		{"mk3s", "0.25", "Original Prusa i3 MK3S & MK3S+ 0.25 nozzle"},
+		{"mk3s", "0.4", "Original Prusa i3 MK3S & MK3S+"},
+		{"mk3s", "0.6", "Original Prusa i3 MK3S & MK3S+ 0.6 nozzle"},
+		{"mk3s", "0.8", "Original Prusa i3 MK3S & MK3S+ 0.8 nozzle"},
+		{"", "", "Original Prusa i3 MK3S & MK3S+"},
+		{"mk4", "0.4", "Original Prusa i3 MK3S & MK3S+"},
+		{"mk3", "1.0", "Original Prusa i3 MK3S & MK3S+"},
+	} {
+		p := config.SlicerProfile{Model: tc.model, Nozzle: tc.nozzle}
+		ini := buildSlicerBundle([]slicerPrinter{{Name: "1", Profile: p}}, "pi", "K")
+		if !strings.Contains(ini, "preset_name = "+tc.want+"\n") || !strings.Contains(ini, `preset_names = "`+tc.want+`"`+"\n") {
+			t.Errorf("%q %q:\n%s\nwant %s", tc.model, tc.nozzle, ini, tc.want)
+		}
 	}
 }

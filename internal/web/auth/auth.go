@@ -85,6 +85,16 @@ type roleKey struct{}
 
 type watchKey struct{}
 
+type csrfKey struct{}
+
+// CSRFFrom returns the form token of the session Require let in, for a page
+// outside this package to put in its forms and compare on their POST. It is
+// "" without a session.
+func CSRFFrom(ctx context.Context) string {
+	t, _ := ctx.Value(csrfKey{}).(string)
+	return t
+}
+
 // Watch follows the session behind a long request, such as a live stream.
 type Watch struct {
 	valid   func() bool
@@ -180,6 +190,7 @@ func (a *Auth) Require(next http.Handler) http.Handler {
 		role, state := a.session(r)
 		if state == sessionOK {
 			ctx := context.WithValue(r.Context(), roleKey{}, role)
+			ctx = context.WithValue(ctx, csrfKey{}, a.csrfToken(r))
 			ctx = context.WithValue(ctx, watchKey{}, Watch{
 				valid:   func() bool { return a.LoggedIn(r) },
 				changed: a.changes,
@@ -482,6 +493,7 @@ func (a *Auth) loginSubmit(w http.ResponseWriter, r *http.Request) {
 				c.PasswordHash = string(hash)
 				// After a password reset, logins from before it end.
 				c.SessionSecret = config.NewSessionSecret()
+				c.BeginSetup()
 				set = true
 			}
 		})
@@ -495,6 +507,11 @@ func (a *Auth) loginSubmit(w http.ResponseWriter, r *http.Request) {
 		a.sessionsChanged()
 		logSaveErr("new password", err)
 		a.setSessionCookie(w, RoleAdmin)
+		// A new install goes on to the setup page, unless the person was
+		// on the way to a page of their own.
+		if next == "/" && a.cfg.Setup() {
+			next = "/setup"
+		}
 		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}

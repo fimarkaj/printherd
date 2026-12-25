@@ -283,3 +283,15 @@ func TestSettingsShowsVersionToAdmin(t *testing.T) {
 		t.Error("a guest's settings page is missing or shows the version")
 	}
 }
+
+// The first-run page says where the setup code is without sending anyone
+// through the whole log.
+func TestFirstRunPageNamesTheCodeCommand(t *testing.T) {
+	f := newFixture(t, "")
+	body := f.do("GET", "/login", nil, nil, "").Body.String()
+	for _, want := range []string{"The installer shows the setup code at the end.", "journalctl -u printherd -o cat | grep setup_code | tail -n 1", "The code changes at every start."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page does not say %q", want)
+		}
+	}
+}
