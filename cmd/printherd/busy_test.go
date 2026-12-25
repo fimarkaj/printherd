@@ -40,6 +40,9 @@ func busyFarm(t *testing.T, sp *sim.Printer) (*busyFile, *printer.Printer, strin
 	b := newBusyFile(dir)
 	f := newFleet()
 	t.Cleanup(f.closeAll)
+	// As in run: no more writing before the printers close. Without this a
+	// write can race the removal of the temporary folder.
+	t.Cleanup(b.stop)
 	f.onAdd = b.watch
 	p := f.add("P01", sp.Open)
 	return b, p, filepath.Join(dir, library.BusyFile)
@@ -146,6 +149,7 @@ func TestBusyFileUnwritableFolder(t *testing.T) {
 	// A folder that does not exist: unwritable for root too.
 	dir := filepath.Join(t.TempDir(), "gone")
 	b := newBusyFile(dir)
+	t.Cleanup(b.stop)
 	sp := sim.New(sim.Options{Second: 10 * time.Millisecond, HeatRate: 100})
 	f := newFleet()
 	f.onAdd = b.watch

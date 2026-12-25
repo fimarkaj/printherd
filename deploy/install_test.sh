@@ -6,6 +6,10 @@
 #   bash deploy/install_test.sh [NAME-PATTERN]
 #
 # INSTALLER=path tests another copy of the script, to see a test fail.
+#
+# The tests are called by name, which older shellcheck versions take for
+# code that never runs.
+# shellcheck disable=SC2317
 set -u
 
 HERE=$(cd "$(dirname "$0")" && pwd)

@@ -437,6 +437,7 @@ END
   reload
 }
 
+# shellcheck disable=SC2317 # called by the trap
 on_exit() {
   local status=$?
   set +e
