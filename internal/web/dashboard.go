@@ -93,6 +93,11 @@ type cardView struct {
 	Why       string `json:"why"`
 	Steps     string `json:"steps"`
 	ClearStep bool   `json:"clearStep"`
+	// SDPrinting: the printer prints from its SD card, also while the card
+	// shows an error. SDHeld: the link was lost during such a print, which
+	// may still be running; reopening the port would end it.
+	SDPrinting bool `json:"sdPrinting"`
+	SDHeld     bool `json:"sdHeld"`
 	// Model: the card can show the 3D model of its job (GcodeURL, and a
 	// state in which a job is on the bed).
 	Model bool `json:"model"`
@@ -194,6 +199,12 @@ func (v *cardView) derive() {
 		var steps []string
 		v.Why, steps, v.ClearStep = errorAdvice(printer.Cause(v.Cause))
 		v.Steps = strings.Join(steps, "\n")
+		if v.SDPrinting {
+			// The usual advice is about a printer that has stopped.
+			v.Why = "The printer is printing from its own SD card now."
+			v.Steps = "Wait until the print has finished, or stop it at the printer."
+			v.ClearStep, v.CanRestart = true, false
+		}
 	}
 	v.Hint = ""
 	if v.Free {
@@ -288,6 +299,8 @@ func (s *server) card(id string, snap printer.Snapshot) cardView {
 		LastError:  snap.LastError,
 		Cause:      string(snap.Cause),
 		Attention:  snap.Attention,
+		SDPrinting: snap.SD.Total > 0,
+		SDHeld:     snap.SDHeld,
 		CanPause:   snap.State == printer.StatePrinting,
 		CanResume:  snap.State == printer.StatePaused,
 		CanCancel: snap.State == printer.StatePrinting || snap.State == printer.StatePaused ||
@@ -315,7 +328,9 @@ func (s *server) card(id string, snap printer.Snapshot) cardView {
 		// Only once the job is marked interrupted. After a link lost during
 		// an SD print, which may still be running, the card offers only
 		// Clear error.
-		if snap.Job.State == printer.JobInterrupted {
+		// An interrupted job can also be an earlier one, still in the
+		// snapshot when an SD print loses the link.
+		if snap.Job.State == printer.JobInterrupted && !snap.SDHeld {
 			v.CanRestart, v.RestartConfirm = true, name+"'s print is lost. Restart the printer?"
 		}
 	}
@@ -353,6 +368,11 @@ func (s *server) card(id string, snap printer.Snapshot) cardView {
 		v.File, v.JobLabel, v.TimeLeft = "(printer's SD card)", "", dash
 		v.Percent = min(max(100*float64(snap.SD.Done)/float64(snap.SD.Total), 0), 100)
 		v.PercentTxt = fmt.Sprintf("%.1f %%", v.Percent)
+	}
+	if snap.SDHeld {
+		// What is left of an earlier job says nothing about the SD print.
+		v.File, v.JobLabel, v.TimeLeft = "(printer's SD card)", "", dash
+		v.Percent, v.PercentTxt, v.GcodeURL, v.Acked = 0, "", "", 0
 	}
 	if (j.State == printer.JobRunning || j.State == printer.JobPaused) && j.MinutesLeft >= 0 {
 		v.DoneAt = s.now().Add(time.Duration(j.MinutesLeft) * time.Minute).Format("15:04")

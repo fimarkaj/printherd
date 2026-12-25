@@ -33,6 +33,8 @@ type alert struct {
 	Kind string
 	File string
 	Err  string
+	// SD: the link was lost during a print from the printer's SD card.
+	SD bool
 }
 
 // jobActive reports whether js is a job still going (needs_attention
@@ -119,6 +121,9 @@ func (s *server) raise(id, kind string, snap printer.Snapshot) {
 	if kind == alertNeedsAttention {
 		a.Err = snap.Attention
 	}
+	if snap.SDHeld {
+		a.SD, a.File = true, ""
+	}
 	s.alerts[id] = a
 	name := s.names[id]
 	s.mu.Unlock()
@@ -198,6 +203,9 @@ func alertText(name string, a alert) string {
 	case alertStopped:
 		return name + ": " + file + " was stopped at the printer." + detail
 	case alertConnectionLost:
+		if a.SD {
+			return name + " lost its USB connection during a print from its SD card. It may still be printing."
+		}
 		if a.File == "" {
 			return name + " lost its USB connection."
 		}

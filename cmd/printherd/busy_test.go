@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -20,7 +21,12 @@ import (
 
 func waitBusy(t *testing.T, path, want string) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	waitBusyFor(t, path, want, 5*time.Second)
+}
+
+func waitBusyFor(t *testing.T, path, want string, limit time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(limit)
 	var got []byte
 	var err error
 	for time.Now().Before(deadline) {
@@ -212,4 +218,67 @@ func TestRunWritesBusyFile(t *testing.T) {
 	waitBusy(t, path, "")
 	cancel()
 	must(t, <-done)
+}
+
+// A print from the SD card started while the card shows an error is listed,
+// so the installer refuses. The printer asks for it every 5 s.
+func TestBusyFileSDPrintWhileInError(t *testing.T) {
+	sp := sim.New(sim.Options{Second: 10 * time.Millisecond, HeatRate: 1})
+	_, p, path := busyFarm(t, sp)
+	waitState(t, p, printer.StateIdle)
+	must(t, p.StartJob(gcodeFile(t, "M109 S215\n")))
+	waitBusy(t, path, "P01\tprinting\n")
+	sp.Restart() // the reset button, during the job
+	waitState(t, p, printer.StateError)
+	waitBusy(t, path, "")
+
+	sp.SetSDPrint(10, 100)
+	waitBusyFor(t, path, "P01\tsd_printing\n", 15*time.Second)
+	if st := p.Status().State; st != printer.StateError {
+		t.Errorf("state %s, want the error to stay", st)
+	}
+	if err := p.Restart(); !errors.Is(err, printer.ErrSDPrinting) {
+		t.Errorf("Restart = %v, want ErrSDPrinting", err)
+	}
+	must(t, p.ClearError())
+	waitBusy(t, path, "P01\tsd_printing\n")
+	sp.SetSDPrint(0, 0)
+	waitBusyFor(t, path, "", 15*time.Second)
+}
+
+// A second printherd with the same folder writes its own, empty list.
+func TestBusyFileWrittenBackWhenChanged(t *testing.T) {
+	dir := t.TempDir()
+	b := newBusyFile(dir)
+	t.Cleanup(b.stop)
+	b.set("P01", printer.Snapshot{State: printer.StatePrinting})
+	path := filepath.Join(dir, library.BusyFile)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go b.keep(ctx, 5*time.Millisecond)
+	const want = "P01\tprinting\n"
+	waitBusy(t, path, want)
+
+	newBusyFile(dir).stop() // the second instance
+	waitBusy(t, path, want)
+	// Same size, other content.
+	must(t, os.WriteFile(path, []byte(strings.Repeat("x", len(want))), 0o644))
+	waitBusy(t, path, want)
+	if runtime.GOOS != "windows" {
+		elsewhere := filepath.Join(t.TempDir(), "f")
+		must(t, os.WriteFile(elsewhere, []byte(want), 0o644))
+		must(t, os.Remove(path))
+		must(t, os.Symlink(elsewhere, path))
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			if fi, err := os.Lstat(path); err == nil && fi.Mode().IsRegular() {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the link is still there")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		waitBusy(t, path, want)
+	}
 }

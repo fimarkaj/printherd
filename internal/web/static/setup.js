@@ -60,6 +60,10 @@
         replace(old, fresh);
       }
     }
+    // A new login, in another tab say, has a new form token. The old one
+    // would be refused, and the forms are not replaced as a whole.
+    const token = $('input[name="csrf"]', doc);
+    if (token) for (const i of $$('input[name="csrf"]')) i.value = token.value;
     const wasOne = sameBox.disabled;
     $$("[data-toggle]").forEach((old, i) => {
       const fresh = $$("[data-toggle]", doc)[i];

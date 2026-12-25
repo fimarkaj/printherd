@@ -14,8 +14,8 @@ import (
 	"github.com/fimarkaj/printherd/internal/printer"
 )
 
-// busyRetry is how often a busy file that could not be written, or that has
-// disappeared, is written again.
+// busyRetry is how often the busy file is compared with what it should hold,
+// and written again if it differs, has gone or could not be written.
 const busyRetry = 5 * time.Second
 
 // busyFile keeps <staging-dir>/busy up to date: one line, "name<TAB>state",
@@ -23,7 +23,7 @@ const busyRetry = 5 * time.Second
 // means that no printer is busy. The installer refuses to restart the service
 // while it has lines.
 //
-// The file is rewritten only when its content changes or it is missing.
+// The file is rewritten only when the list changes or the file differs from it.
 // Nothing here can block a printer: a subscription holds only the latest
 // snapshot and drops the rest.
 type busyFile struct {
@@ -105,7 +105,8 @@ func (b *busyFile) rename(id, name string) {
 	b.writeLocked()
 }
 
-// keep writes the file again if it could not be written or has gone.
+// keep writes the file again if it could not be written, has gone or was
+// changed, as by a second printherd started by hand with the same folder.
 func (b *busyFile) keep(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -116,12 +117,23 @@ func (b *busyFile) keep(ctx context.Context, every time.Duration) {
 		case <-t.C:
 		}
 		b.mu.Lock()
-		if _, err := os.Stat(b.path); err != nil {
+		if !b.onDiskLocked() {
 			b.ok = false
 		}
 		b.writeLocked()
 		b.mu.Unlock()
 	}
+}
+
+// onDiskLocked reports whether the file is a normal file that holds what was
+// written last. The size is compared first, so nothing large is read.
+func (b *busyFile) onDiskLocked() bool {
+	fi, err := os.Lstat(b.path)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() != int64(len(b.written)) {
+		return false
+	}
+	data, err := os.ReadFile(b.path)
+	return err == nil && string(data) == b.written
 }
 
 // stop ends all writing.
