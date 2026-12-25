@@ -205,6 +205,7 @@ func TestClearStagingRemovesLeftovers(t *testing.T) {
 	os.MkdirAll(filepath.Join(staging, "job-123"), 0o755)
 	writeFile(t, filepath.Join(staging, "job-123", "old.gcode"), "G28\n")
 	writeFile(t, filepath.Join(staging, "stray"), "x")
+	writeFile(t, filepath.Join(staging, BusyFile), "1\tprinting\n")
 	if err := l.ClearStaging(); err != nil {
 		t.Fatal(err)
 	}
@@ -212,8 +213,8 @@ func TestClearStagingRemovesLeftovers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("staging dir itself must stay: %v", err)
 	}
-	if len(ents) != 0 {
-		t.Errorf("%d leftovers in staging after ClearStaging", len(ents))
+	if len(ents) != 1 || ents[0].Name() != BusyFile {
+		t.Errorf("staging after ClearStaging: %v; want only the busy file", ents)
 	}
 }
 

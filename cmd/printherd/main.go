@@ -233,6 +233,12 @@ func run(ctx context.Context, o options) error {
 	// and closeAll does not wait for it forever.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// The installer reads this file before it restarts the service. It is
+	// written only now that the port is ours, and it stops before closeAll,
+	// so closing the printers does not empty it.
+	busy := newBusyFile(o.staging)
+	defer busy.stop()
+	go busy.keep(ctx, busyRetry)
 
 	// done ends every live dashboard stream before the HTTP shutdown, which
 	// would otherwise wait for them.
@@ -264,10 +270,14 @@ func run(ctx context.Context, o options) error {
 		// The API's printer check (srv.HasPrinter) follows renames by
 		// itself; this only records them.
 		OnRename: func(id, oldName, newName string) {
+			busy.rename(id, newName)
 			slog.Info("printer renamed", "printer", id, "from", oldName, "to", newName)
 		},
 	})
-	f.onAdd = srv.AddPrinter
+	f.onAdd = func(name string, p *printer.Printer) {
+		srv.AddPrinter(name, p)
+		busy.watch(name, p)
+	}
 
 	if code := login.SetupCode(); code != "" {
 		if o.sim > 0 {

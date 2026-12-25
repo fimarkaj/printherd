@@ -109,6 +109,10 @@ type Snapshot struct {
 	// SD is the progress of a print from the printer's own SD card, from
 	// M27; zero when there is none.
 	SD marlin.SDProgress
+	// SDHeld is set while the link is lost during a print from the
+	// printer's own SD card (connection_lost): the print may still be
+	// running, and reopening the port would reset the printer and end it.
+	SDHeld bool
 	// Starts counts the prints seen to start on this printer, also from its
 	// SD card. See IfStarts.
 	Starts int
@@ -380,6 +384,7 @@ func (p *Printer) run() {
 				s.setError("", "link lost during a print from the printer's SD card: "+err.Error())
 				s.Temp, s.TempAt = marlin.Temperature{}, time.Time{}
 				s.SD = marlin.SDProgress{}
+				s.SDHeld = true
 			})
 			p.wait(0)
 			continue
@@ -446,7 +451,7 @@ func (p *Printer) backoff() time.Duration {
 // connect opens the link, waits for "start", runs the handshake and then
 // keeps status and streams jobs until the link ends or Close is called.
 func (p *Printer) connect() error {
-	p.update(func(s *Snapshot) { s.State = StateConnecting })
+	p.update(func(s *Snapshot) { s.State, s.SDHeld = StateConnecting, false })
 	port, err := p.open()
 	if err != nil {
 		return fmt.Errorf("open: %w", err)
