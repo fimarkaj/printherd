@@ -129,11 +129,18 @@ You should see nothing. If there is an error, see [below](#if-it-does-not-work) 
 
 **All printers must be idle.** This step restarts the service, and that ends every running print.
 
-Run this in the folder with the printherd source:
+You need the file `printherd-share.conf`. If you used the installer, download it. Replace `v0.1.0` with your version, which is at the bottom of the **Settings** page:
 
 ```
-cd ~/printherd
-sudo install -D -m 0644 -o root -g root deploy/printherd-share.conf /etc/systemd/system/printherd.service.d/share.conf
+curl -fLO https://raw.githubusercontent.com/fimarkaj/printherd/v0.1.0/deploy/printherd-share.conf
+```
+
+If you installed by hand, the file is in the folder `deploy` of the source or of the release package. Go into that folder.
+
+Then, in the folder that has the file:
+
+```
+sudo install -D -m 0644 -o root -g root printherd-share.conf /etc/systemd/system/printherd.service.d/share.conf
 sudo systemctl daemon-reload
 sudo systemctl restart printherd
 journalctl -u printherd -n 20 --no-pager -o cat | grep library

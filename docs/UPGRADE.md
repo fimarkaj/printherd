@@ -13,66 +13,112 @@ If you use linked Pis, read [Linked Pis](#linked-pis) first.
 
 ## From one printherd version to the next
 
-Read the [changelog](../CHANGELOG.md) for the new version first.
+Updating is the same command as installing. Read the [changelog](../CHANGELOG.md) for the new version first.
 
-1. **Build the new version.** Do this while no printer is busy, because building needs much of the Pi's power.
+1. **Check that all printers are idle.**
+2. **Make a backup** of the settings and the history. The installer does not do this.
+
+   ```
+   sudo install -d -m 0700 /root/printherd-backup
+   sudo sh -c 'cp -p /var/lib/printherd/config.json /var/lib/printherd/history.jsonl /root/printherd-backup/'
+   sudo ls -l /root/printherd-backup
+   ```
+
+   `history.jsonl` is missing if nothing was ever printed. The `cp` command then says so. That is fine. The backup contains the API key, so keep it private.
+
+3. **Run the installer:**
+
+   ```
+   curl -fsSL https://github.com/fimarkaj/printherd/releases/latest/download/install.sh | sudo bash
+   ```
+
+   To read the script first, see [INSTALL.md](INSTALL.md#3-run-the-installer). Near the end you should see `is installed and running`, with the new version.
+
+4. **Check:** log in, and look at the printers, the library and the history. The version is at the bottom of the **Settings** page.
+
+**The installer restarts printherd every time you run it,** also when you already have the newest version.
+
+### What the installer checks
+
+- **A busy printer.** The running printherd keeps a list of the printers whose print a restart would end. If the list is not empty, you see `These printers are busy. A restart of printherd would end their prints:` with their names, and `printherd was not stopped or restarted. No option changes this.` Wait until the prints are done. It looks once at the start, and again directly before the restart.
+- **The list covers only printers on this Pi,** and only what printherd has seen. Linked Pis have their own lists. Look at the printers yourself too.
+- **No list.** A build from source that is older than v0.1.0 does not write one. The installer then asks `Is every printer idle?`. Look before you answer.
+- **A newer version is installed.** The installer does not replace it with an older one. A build that you made yourself from newer source counts as newer.
+
+If you installed by hand before, the installer takes over. Your settings and files stay. A version that it cannot compare, such as `d03ef88`, is replaced, and it says so.
+
+**Your changes to the service:** the installer replaces the file `/etc/systemd/system/printherd.service`. Changes made with `sudo systemctl edit printherd`, and `share.conf`, are in other files and stay.
+
+### If the new version does not start
+
+The installer waits up to 30 seconds for the new version to run and to answer. If it does not, it shows the last lines of the log, puts the old program, service file and udev rule back, and starts the old version. You see `The update failed. The old version is back and running.`
+
+If you see `The old files are back, but printherd does not answer.`, look at the log: `journalctl -u printherd -n 50 --no-pager -o cat`. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md#the-installer).
+
+### Install one particular version
+
+Each release has its own `install.sh`, which installs only that version. Replace `v0.1.0` with the version that you want:
+
+```
+curl -fsSL https://github.com/fimarkaj/printherd/releases/download/v0.1.0/install.sh | sudo bash
+```
+
+### Go back to the older version
+
+The installer does not install an older version over a newer one. Remove the program first, which keeps your settings and G-code, and then install the older version. All printers must be idle. Replace `v0.1.0` with the version that you want:
+
+```
+curl -fsSL https://github.com/fimarkaj/printherd/releases/latest/download/install.sh | sudo bash -s -- --uninstall
+curl -fsSL https://github.com/fimarkaj/printherd/releases/download/v0.1.0/install.sh | sudo bash
+```
+
+Or, without downloading anything: an update keeps a copy of the program that it replaced. To run that one again, with all printers idle:
+
+```
+sudo systemctl stop printherd
+sudo install -m 0755 -o root -g root /usr/local/lib/printherd/previous/printherd /usr/local/bin/printherd
+sudo systemctl start printherd
+```
+
+An older version may drop settings that it does not know, when it saves its settings. To bring back the settings from your backup:
+
+```
+sudo systemctl stop printherd
+sudo install -m 0600 -o printherd -g printherd /root/printherd-backup/config.json /var/lib/printherd/config.json
+sudo systemctl start printherd
+```
+
+Names and passwords changed after the backup are lost.
+
+### Update by hand
+
+If you [installed by hand](INSTALL.md#install-by-hand) and want to stay that way, do steps 1 and 2 above. Then:
+
+1. Get the new version, as in [Get the program](INSTALL.md#get-the-program). If you build it yourself, do this while no printer is busy, because building needs much of the Pi's power:
 
    ```
    cd ~/printherd
    git pull
    /usr/local/go/bin/go build -trimpath -ldflags "-s -w -X main.version=$(git describe --tags --always --dirty)" -o dist/printherd ./cmd/printherd
-   ./dist/printherd -version
    ```
 
-   You should see the new version. If Go says that it needs a newer version of itself, it downloads that by itself.
-
-   Once there are releases, download the new file instead. See [INSTALL.md](INSTALL.md#once-there-are-releases).
-
-2. **Check that all printers are idle.** Then stop the service:
+2. **Check that all printers are idle.** Then, in the folder with the new version:
 
    ```
    sudo systemctl stop printherd
-   ```
-
-3. **Make a backup** of the old program, the service file and the settings:
-
-   ```
-   sudo install -d -m 0700 /root/printherd-backup
    sudo cp -p /usr/local/bin/printherd /etc/systemd/system/printherd.service /root/printherd-backup/
-   sudo sh -c 'cp -p /var/lib/printherd/config.json /var/lib/printherd/history.jsonl /root/printherd-backup/'
-   sudo ls -l /root/printherd-backup
-   ```
-
-   You should see four files. `history.jsonl` is missing if nothing was ever printed. That is fine.
-
-4. **Install and start the new version:**
-
-   ```
    sudo install -m 0755 -o root -g root dist/printherd /usr/local/bin/printherd
    sudo install -m 0644 -o root -g root deploy/printherd.service /etc/systemd/system/printherd.service
+   sudo install -D -m 0644 -o root -g root deploy/70-printherd.rules /etc/udev/rules.d/70-printherd.rules
+   sudo udevadm control --reload-rules
    sudo systemctl daemon-reload
    sudo systemctl start printherd
    journalctl -u printherd -n 30 --no-pager -o cat
    ```
 
-   You should see `printherd starting` with the new version, and `dashboard listening`.
+   You should see `printherd starting` with the new version, and `dashboard listening`. To go back, install the two files from `/root/printherd-backup` again.
 
-   Your own changes made with `systemctl edit`, and `share.conf`, are in other files and stay. If you use the share, install the new `share.conf` too, as in [WINDOWS-SHARE.md](WINDOWS-SHARE.md#4-on-the-pi-tell-printherd).
-
-5. **Check:** log in, and look at the printers, the library and the history. The version is at the bottom of the **Settings** page.
-
-**To go back,** with all printers idle:
-
-```
-sudo systemctl stop printherd
-sudo install -m 0755 -o root -g root /root/printherd-backup/printherd /usr/local/bin/printherd
-sudo install -m 0644 -o root -g root /root/printherd-backup/printherd.service /etc/systemd/system/printherd.service
-sudo install -m 0600 -o printherd -g printherd /root/printherd-backup/config.json /var/lib/printherd/config.json
-sudo systemctl daemon-reload
-sudo systemctl start printherd
-```
-
-The last `install` line also brings back the old settings. Names and passwords changed after the upgrade are lost.
+The installer does not install a new `share.conf`. If you use a network share and the changelog says that the file changed, install it again, as in [WINDOWS-SHARE.md](WINDOWS-SHARE.md#4-on-the-pi-tell-printherd).
 
 ## From printfarm to printherd
 
@@ -130,11 +176,13 @@ findmnt /mnt/printfarm-library
 
 If you see a line with `cifs`, it is on a share. If you see nothing, it is a normal folder on the Pi.
 
-### 2. Build the new program
+### 2. Get the new program
 
-Do sections [3](INSTALL.md#3-get-the-program) and [4](INSTALL.md#4-create-a-user-for-the-program) of INSTALL.md: build the program, and create the user `printherd`. Do **not** start printherd yet. The old service goes on running until step 3.
+Do [Get the program](INSTALL.md#get-the-program) and [Create a user for the program](INSTALL.md#create-a-user-for-the-program) in INSTALL.md. Do **not** start printherd yet. The old service goes on running until step 3.
 
-Then stay in the folder `~/printherd` for all commands on this page.
+**Do not use the installer yet.** While `printfarm` runs, it stops with `The older program "printfarm" is running. Both would open the same printers.` and changes nothing. Do not run it after you have stopped `printfarm` either: before steps 4 and 5 are done, it would start printherd without your settings, or without your files. Updates after this page can use the installer.
+
+Then stay in the folder with the new program for all commands on this page.
 
 ### 3. Stop the old service and make a backup
 
@@ -221,6 +269,8 @@ You should see your G-code files. `cp` may warn that `-n` is non-portable. You c
 ```
 sudo install -m 0755 -o root -g root dist/printherd /usr/local/bin/printherd
 sudo install -m 0644 -o root -g root deploy/printherd.service /etc/systemd/system/printherd.service
+sudo install -D -m 0644 -o root -g root deploy/70-printherd.rules /etc/udev/rules.d/70-printherd.rules
+sudo udevadm control --reload-rules
 ```
 
 **Only if the library is on a share** (A in step 5), install this too. It adds `-library-share`:
