@@ -21,6 +21,7 @@ What printherd protects, and what it does not. Read this before you put it on a 
 | Clear error, Restart, Identify, rename | no | no | yes | yes |
 | Delete files | no | no | yes | no |
 | Change settings, see the API key | no | no | yes | no |
+| Open the setup page, download the PrusaSlicer setup file | no | no | yes | no |
 
 **Admin.** One shared password. There are no accounts for single people, and the log does not say who did something.
 
@@ -37,10 +38,35 @@ What printherd protects, and what it does not. Read this before you put it on a 
 A new install has no password yet. To set the first one you must type a one-time code from the program's log:
 
 ```
-journalctl -u printherd
+journalctl -u printherd -o cat | grep setup_code | tail -n 1
 ```
 
+The installer also shows the code at the end, while no password is set. Whoever can read that window can use the code until the password is set. Set the password soon after you install.
+
 This shows that you have access to the Pi itself, and are not only the first one to open the page. The code changes at every start and stops working once the password is set. Take the newest one.
+
+## The setup page
+
+Only an admin can open it. It shows the printers and their state, the addresses of the Pi, and it can save the model and nozzle of each printer. It does not start, pause, cancel or reset a print. The naming page that it links to sends a message and beeps to the printers. Its two forms carry a token that belongs to your login, so another web site cannot send them.
+
+## The installer
+
+The command in [INSTALL.md](INSTALL.md#3-run-the-installer) downloads a script and runs it as root. A script that runs as root can do anything on the Pi. You trust this project and GitHub when you run it. You can download it and read it first.
+
+What it does as root:
+
+- checks the system, the disk space, the web port and whether a printer is busy
+- downloads the package of its own version, over HTTPS
+- creates the user `printherd` and adds it to the group `dialout`
+- writes `/usr/local/bin/printherd`, `/etc/systemd/system/printherd.service` and `/etc/udev/rules.d/70-printherd.rules`, and keeps the files that they replace in `/usr/local/lib/printherd/previous`
+- reloads systemd and the udev rules, enables the service and restarts it
+- with `--uninstall`, removes these. With `--purge`, also deletes `/var/lib/printherd` and the user
+
+The service itself does not run as root.
+
+**Checksums.** Each release has its own `install.sh`, with the SHA-256 of its packages written into it. A package that does not match is not installed. This protects against a download that is damaged, cut off or swapped for another file. **It does not protect against someone who takes over the GitHub account:** that person can change the script and the packages together. Nothing checks the script itself, apart from HTTPS. With `--from`, a copy of the script from the source or from inside a package has no checksums, and says that the file is not checked.
+
+The installer does not update anything by itself, and it sets up no automatic updates.
 
 ## Two settings
 

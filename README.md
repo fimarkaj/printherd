@@ -10,11 +10,20 @@
 
 *All pictures here show simulated printers.*
 
-## Status: beta, not released yet
+## Status: beta
 
-The first version will be **v0.1.0**. There is no release to download yet, so you build the program yourself.
+The first version is **v0.1.0**, and it is a beta.
+
+<!-- Remove this paragraph when v0.1.0 is released. -->
+**v0.1.0 is not released yet, so the install command below does not work today.** There is a test version, for people who want to help with testing:
+
+```
+curl -fsSL https://github.com/fimarkaj/printherd/releases/download/v0.1.0-rc.1/install.sh | sudo bash
+```
 
 **No test on a real printer has a recorded result yet.** The automatic tests use a simulated printer. [What has been tested, and what has not](docs/TESTED.md) has the full list.
+
+This project is built with the help of AI coding tools.
 
 ## Read this first
 
@@ -29,10 +38,33 @@ The first version will be **v0.1.0**. There is no release to download yet, so yo
 
 printherd is not affiliated with or endorsed by Prusa Research, OctoPrint or Raspberry Pi.
 
+## Install
+
+![The Raspberry Pi connected to four printers with USB cables, to the router and to its power supply](docs/images/wiring.png)
+
+The main setup is a Raspberry Pi and up to four printers, with one USB cable each and no hub. [PARTS.md](docs/PARTS.md) lists what to buy. More than four printers need a USB hub with its own power supply, and that is untried.
+
+Write Raspberry Pi OS Lite (64-bit) to an SD card, connect to the Pi, and run:
+
+```
+curl -fsSL https://github.com/fimarkaj/printherd/releases/latest/download/install.sh | sudo bash
+```
+
+This runs a script as root. You can [download it and read it first](docs/INSTALL.md#3-run-the-installer). Then open the address that it shows. The setup page takes you to the first print.
+
+[docs/INSTALL.md](docs/INSTALL.md) has every step, and also how to [install by hand](docs/INSTALL.md#install-by-hand).
+
+- [Keep the files on a Windows computer](docs/WINDOWS-SHARE.md) (optional)
+- [Upgrade](docs/UPGRADE.md)
+- [Remove it](docs/UNINSTALL.md)
+- [Fix a problem](docs/TROUBLESHOOTING.md)
+
 ## What it does today
 
 These features are in the program and run with simulated printers.
 
+- **One command** installs and updates it. It refuses to restart while a printer is busy.
+- **A setup page** for the first run: find the printers, name them, connect PrusaSlicer for your model and nozzle, and make a first print.
 - **One dashboard** with every printer: state, temperatures, progress and time left. It updates by itself.
 - **Upload** G-code in the browser, or send it from PrusaSlicer.
 - **Start** one file on one or more printers. The dashboard always asks "Is the bed clear?" first.
@@ -69,8 +101,8 @@ The first start takes longer, because Go downloads two libraries and builds the 
 ```
 
 1. Open <http://localhost:8080> in a browser.
-2. Type the setup code from your window, and choose a password.
-3. Five simulated printers are waiting. Upload `examples/simulator-only.gcode` from the folder you just cloned, and start it. That file is only for the simulator. Never send it to a real printer.
+2. Type the setup code from your window, and choose a password. The setup page opens.
+3. Five simulated printers are waiting. Press **Go to the dashboard**. Upload `examples/simulator-only.gcode` from the folder you just cloned, and start it. That file is only for the simulator. Never send it to a real printer.
 
 A simulated printer takes real time to heat up, but it does not wait for moves. A print ends much sooner than a real one. Stop the program with Ctrl+C. Everything it saved is in the folder `devdata`.
 
@@ -81,15 +113,6 @@ It is written for the **Original Prusa i3 MK3, MK3S and MK3S+** with the normal 
 Other printers and Klipper are not supported. An MMU has not been considered.
 
 **Up to 10 printers on one Pi is a design target, not a tested fact.** Start with one.
-
-## Install
-
-[docs/INSTALL.md](docs/INSTALL.md) goes from an empty SD card to the first print, step by step.
-
-- [Keep the files on a Windows computer](docs/WINDOWS-SHARE.md) (optional)
-- [Upgrade](docs/UPGRADE.md)
-- [Remove it](docs/UNINSTALL.md)
-- [Fix a problem](docs/TROUBLESHOOTING.md)
 
 ## How it works
 

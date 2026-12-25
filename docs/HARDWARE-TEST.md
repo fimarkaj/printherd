@@ -140,6 +140,43 @@ Remove your API key from any log before you share it.
   - **Expect:** Both uploads are refused with a clear message, and no part of the file is left in the library. The dashboard warns that the disk is nearly full. The running print goes on. After deleting the filler, uploads work again.
   - **Record:** Both messages, and the output of `sudo ls -la /var/lib/printherd/library` before and after.
 
+## Installer and setup page
+
+Nothing here has been tried on a real Pi or with a real PrusaSlicer. Do the items with a print only with a part you can throw away.
+
+- [ ] **First install on a real Pi**
+  - **Do:** With no printer plugged in, follow [INSTALL.md](INSTALL.md) from an empty SD card up to the setup page. Then plug the printers in one at a time.
+  - **Expect:** The installer asks nothing. It shows the addresses and a setup code. After the password the setup page opens, and each printer appears by itself.
+  - **Record:** The Pi model, the Raspberry Pi OS version, the whole output of the installer, and whether `http://printherd.local/` worked.
+- [ ] **Install with printers already plugged in**
+  - **Do:** On a new card, plug in an idle printer before you run the installer. Answer `n` the first time, and `y` the second time.
+  - **Expect:** It asks `Is every printer idle?`. After `n` it stops with `Stopped. printherd was not stopped or restarted.` After `y` it installs.
+  - **Record:** The output, and whether the printer reset.
+- [ ] **ModemManager rule**
+  - **Do:** With a printer plugged in, run `udevadm info -q property -n /dev/ttyACM0 | grep ID_MM`.
+  - **Expect:** `ID_MM_DEVICE_IGNORE=1`.
+  - **Record:** The line, and whether ModemManager is installed (`systemctl is-active ModemManager`).
+- [ ] **Update while idle**
+  - **Do:** With all printers idle, run the install command again.
+  - **Expect:** It restarts printherd and says `is installed and running`. Names, password and files are still there.
+  - **Record:** The output, and what the printers did at the restart.
+- [ ] **Update refused during a print** (use a print you can lose)
+  - **Do:** Start `long.gcode`. While it prints, run the install command again. Do the same while it is paused.
+  - **Expect:** `These printers are busy.` with the name and state of the printer. The print goes on without a pause.
+  - **Record:** The output, and anything the printer did.
+- [ ] **Update refused during an SD print** (use a print you can lose)
+  - **Do:** Start a print from the printer's menu. When the card says "Printing from SD", run the install command.
+  - **Expect:** It refuses and lists the printer as `sd_printing`.
+  - **Record:** The output, and anything the printer did.
+- [ ] **Uninstall**
+  - **Do:** With all printers idle, run the uninstall command from [UNINSTALL.md](UNINSTALL.md), then install again.
+  - **Expect:** Names, password, API key and files are still there.
+  - **Record:** The output of both.
+- [ ] **Import the PrusaSlicer setup file, for each model**
+  - **Do:** On the setup page, choose `MK3` or `MK3S or MK3S+` and the nozzle of your printer, and download the file. Import it in a PrusaSlicer that has that printer and nozzle added. Repeat for each model and nozzle that you have.
+  - **Expect:** A printer `Farm <name>` with the matching profile. **Test** says the connection works. An upload arrives.
+  - **Record:** The PrusaSlicer version, the model and nozzle, the profile that was selected, and any message. Delete the file afterwards.
+
 ## Nice to know
 
 These answer open questions in [PROTOCOL.md](PROTOCOL.md). None of them blocks a release.

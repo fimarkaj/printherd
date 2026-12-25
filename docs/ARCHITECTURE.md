@@ -8,7 +8,7 @@ printherd is one Go program. It uses the Go standard library, `go.bug.st/serial`
 
 | Package | Job |
 |---|---|
-| `cmd/printherd` | Reads the flags, loads the settings, connects the parts, shuts down |
+| `cmd/printherd` | Reads the flags, loads the settings, connects the parts, keeps the busy file, shuts down |
 | `internal/marlin` | The printer's language: line numbers, checksums, reading replies. Does no input or output |
 | `internal/printer` | One goroutine per printer: connect, watch status, stream jobs |
 | `internal/discovery` | Finds MK3 printers on USB (Linux only) |
@@ -20,6 +20,8 @@ printherd is one Go program. It uses the Go standard library, `go.bug.st/serial`
 | `internal/web/ui` | The shared page layout |
 | `internal/web/route` | `http.ServeMux` that remembers its routes, so a test can check who may use each one |
 | `internal/sim` | A simulated MK3 for tests and for `-sim` |
+
+Outside the Go code, `deploy/` holds the installer (`install.sh`) and its tests, the scripts that make a release package and fill in the installer, the service file and the udev rule.
 
 ## Data flow
 
@@ -43,6 +45,22 @@ flowchart LR
 **Every request.** `internal/web/secure.go` wraps the whole web server. It adds the security headers, refuses requests that a browser sends from another site, and limits the size and the slowness of request bodies. [SECURITY-MODEL.md](SECURITY-MODEL.md) says what this protects against.
 
 **Status going out.** Each printer goroutine keeps a snapshot of its status. The web server subscribes to the changes and sends them to browsers as Server-Sent Events on `GET /events`. A subscriber holds only the newest snapshot, so a slow browser never slows a printer down.
+
+## The setup page
+
+`internal/web/setup.go` serves it, for the admin only:
+
+| Route | Does |
+|---|---|
+| `GET /setup` | The page. It only reads the printers |
+| `POST /setup/slicer` | Saves the model and nozzle of each printer of this Pi, and answers with the PrusaSlicer setup file |
+| `POST /setup/finish` | Ends the first-run setup |
+
+Both `POST` routes check a form token that belongs to the login. The page is complete without JavaScript. `static/setup.js` fetches it again every 3 seconds and replaces the parts that change, so printers appear by themselves. The first password of a new install sets `setup_pending` and goes on to `/setup`.
+
+## The busy file
+
+`cmd/printherd/busy.go` writes `busy` in the staging folder: one line, `name<TAB>state`, for each printer whose print a restart would end. An empty file means that none is busy. It subscribes to the printers' status like the web server does, so it never blocks one. It rewrites the file through a rename when the content changes, and every 5 seconds it checks that the file is still there. If it cannot write, it removes the file, and the installer then asks the person. Writing stops before the ports close, so a shutdown does not empty the list.
 
 ## One goroutine per printer
 
@@ -85,6 +103,8 @@ Pages only read cards that are already in memory, so a linked Pi that does not a
 | What | Where | After a restart |
 |---|---|---|
 | Names, password hash, API key, session secret, linked Pis | `config.json` in the settings folder | Kept |
+| `setup_pending` (the first-run setup is not finished) and `slicer_profiles` (model and nozzle, by the same printer key as the names) | `config.json` in the settings folder | Kept |
+| Busy file | Staging folder, in RAM | Written again |
 | Print history, newest 5000 | `history.jsonl` in the settings folder | Kept |
 | G-code files | Library folder | Kept |
 | Copies that prints run from | Staging folder, in RAM | Deleted at start |
@@ -95,6 +115,6 @@ Both settings files are replaced through a temporary file and a rename when they
 
 ## Starting and stopping
 
-At start the program loads the settings, empties staging and opens the web address. Only then does it open the printers' ports, because opening a port is expected to reset the printer.
+At start the program loads the settings, empties staging (all but the busy file) and opens the web address. Then it writes an empty busy file. Only then does it open the printers' ports, because opening a port is expected to reset the printer.
 
 When it stops, it closes the live streams, gives open requests 5 seconds to finish and closes the ports. Any running print ends there. See "Known limits" in [DESIGN.md](DESIGN.md#known-limits).
