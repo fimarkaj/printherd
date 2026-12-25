@@ -11,6 +11,28 @@ One Raspberry Pi runs several Prusa MK3, MK3S or MK3S+ printers over USB. People
 - It is one program, with no database.
 - The interface is in English only.
 
+## Installing and updating
+
+A release has one script, `install.sh`, that installs exactly that version. Running the script of a newer release updates. [ADR 0001](adr/0001-one-command-installer.md) says why.
+
+- Stopping or restarting printherd is expected to reset the printers, so the installer looks first. It refuses while a printer on this Pi is busy, and no option changes that. It asks when it cannot know: the running program has no busy list, or Prusa printers are plugged in while printherd is not running.
+- **The busy list** is the file `busy` in the staging folder, one line with name and state for each busy printer. The program keeps it up to date. It lists printing, pausing, paused, needs attention, a cancel that is not finished, printing from SD, and a lost connection during a print from SD.
+- It does not install an older version over a newer one.
+- If an update does not start or does not answer within 30 seconds, it puts the old files back. If the new version already lists a busy printer, it leaves it in place.
+- It also installs a udev rule that tells ModemManager to leave Prusa devices alone.
+
+## The setup page
+
+After the first admin password of a new install, the browser goes to `/setup`. It has four steps: find the printers, name them (with the naming wizard), connect PrusaSlicer, and a first print. Each step can be skipped. Which steps are done is read from what is true now, not from a saved step number.
+
+- In the PrusaSlicer step, the admin chooses a model (MK3, or MK3S and MK3S+) and a nozzle (0.25, 0.4, 0.6 or 0.8 mm), for all printers or for each. The choice is saved.
+- The dashboard shows an admin **Finish setting up** until someone presses **Finish** or dismisses it. Settings always has a link to the page.
+- It is not offered by itself on an install that already had a password, or on one that already has a named printer, a saved choice or a linked Pi.
+
+## The PrusaSlicer setup file
+
+An admin downloads it from the setup page or Settings. It holds one physical printer `Farm <name>` for each printer, with its address, the API key and a printer profile. The profile is one of PrusaSlicer's own, by name: `Original Prusa i3 MK3S & MK3S+` or `Original Prusa i3 MK3`, with ` 0.25 nozzle`, ` 0.6 nozzle` or ` 0.8 nozzle` added when the nozzle is not 0.4 mm. A printer without a saved choice, and every printer of a linked Pi, gets `Original Prusa i3 MK3S & MK3S+`. The address in the file is the one the browser used to reach the Pi.
+
 ## Printers
 
 A printer is recognised by its USB serial number. If two connected printers report the same serial, or one reports none, the physical USB port is used instead. The program looks for printers every 3 seconds.
@@ -89,7 +111,7 @@ The admin logs in with one shared password. A guest has no password, and this lo
 - Changing the password ends every other session, guest sessions included.
 - One address may try to log in five times a minute. Correct passwords count too.
 
-**First setup.** The first visitor sets the admin password, and must type a one-time code that the program writes to its log. If the settings folder cannot be written, no password can be set.
+**First setup.** The first visitor sets the admin password, and must type a one-time code that the program writes to its log. The installer shows it too. On a new install the [setup page](#the-setup-page) follows. If the settings folder cannot be written, no password can be set.
 
 **The API key.** One key is used by PrusaSlicer and by a linked main Pi. It can also restart and rename printers through the linked-Pi interface, so treat it like a password. The PrusaSlicer setup file contains the key, so only an admin can download it. More in [SECURITY-MODEL.md](SECURITY-MODEL.md).
 
@@ -128,6 +150,7 @@ One Pi can show and control the printers of others. An admin adds the other Pi i
 | Not enough memory for a print copy | Start is refused and says so. Running prints are not touched |
 | Settings folder missing or not writable | Settings are kept in memory only, and the dashboard warns about it |
 | The service is stopped or restarted during a print | The print is marked interrupted. printherd tries for up to 8 seconds to turn the heaters off, then closes the port |
+| A new version does not start after an update with the installer | The old version is put back |
 | The program crashes | systemd starts it again. Running prints are lost, and no "heaters off" is sent |
 
 ## Known limits
@@ -138,6 +161,7 @@ One Pi can show and control the printers of others. An admin adds the other Pi i
 - **Restarting the service ends every running print.** So does restarting the Pi. Opening the ports again is expected to reset every printer, also one that prints from its own SD card. Restart only when all printers are idle.
 - **Stopping the service during a print only tries to turn the heaters off.** Each printer first has to finish the command it is running. If that takes more than 8 seconds, as in a heat-up, bed levelling or a filament change, the port is closed and the heaters can stay on. The same happens after a crash or when the Pi loses power. Go and check every printer that was printing.
 - **An interrupted print cannot be continued.**
+- **The installer sees only what printherd sees.** It knows about printers on its own Pi, not on linked Pis, and about a print from an SD card only after printherd has noticed it.
 - **Ten printers is a design target, not a tested fact.** So is staying under about 50 MB of memory.
 - **One line in flight.** Whether this is fast enough for parts with many short curves at high speed has not been measured.
 - **Staging uses RAM.** A file larger than the free space in `/run/printherd` cannot be started.
@@ -146,7 +170,7 @@ One Pi can show and control the printers of others. An admin adds the other Pi i
 
 ## Files and flags
 
-The program writes only to its settings, library and staging folders. Logs go to standard output.
+The program writes only to its settings, library and staging folders, which includes the busy list. Logs go to standard output. The installer is a separate script and writes the program files.
 
 | Flag | Default | Meaning |
 |---|---|---|
