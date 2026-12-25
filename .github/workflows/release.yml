@@ -41,19 +41,20 @@ jobs:
             echo "The tag $TAG is not a version like v0.1.0 or v0.1.0-rc.1"
             exit 1
           fi
-          mkdir -p dist release
+          mkdir -p release
           for arch in arm64 amd64; do
-            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$TAG" -o dist/printherd ./cmd/printherd
-            if [ "$arch" = amd64 ]; then
-              test "$(dist/printherd -version)" = "printherd $TAG"
-            fi
-            name="printherd_${TAG}_linux_${arch}"
-            mkdir -p "dist/$name"
-            cp -r dist/printherd LICENSE THIRD_PARTY_NOTICES.md deploy "dist/$name/"
-            tar -C dist --sort=name --owner=0 --group=0 --numeric-owner -czf "release/$name.tar.gz" "$name"
+            deploy/make-package.sh "$TAG" "$arch" release
           done
+          # The amd64 program runs on this machine: it must report the tag.
+          check=$(mktemp -d)
+          tar -xzf "release/printherd_${TAG}_linux_amd64.tar.gz" -C "$check"
+          test "$("$check/printherd_${TAG}_linux_amd64/printherd" -version)" = "printherd $TAG"
+          # install.sh with this version and these checksums filled in. The
+          # script fails if a placeholder is left, bash cannot read the
+          # result, or a checksum does not match its package.
+          deploy/fill-installer.sh "$TAG" release release/install.sh
           cd release
-          sha256sum -- *.tar.gz > SHA256SUMS
+          sha256sum -- *.tar.gz install.sh > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -84,9 +85,11 @@ jobs:
           cd release
           sha256sum -c SHA256SUMS
           flags=()
+          # Only a version with a suffix, such as v0.2.0-rc.1. The install
+          # command uses releases/latest, which skips pre-releases.
           case "$TAG" in
-            v0.* | *-*) flags+=(--prerelease) ;;
+            *-*) flags+=(--prerelease) ;;
           esac
           gh release create "$TAG" --verify-tag --title "printherd $TAG" \
             --notes "What is new: https://github.com/$GH_REPO/blob/$TAG/CHANGELOG.md" \
-            "${flags[@]}" -- *.tar.gz SHA256SUMS
+            "${flags[@]}" -- *.tar.gz install.sh SHA256SUMS

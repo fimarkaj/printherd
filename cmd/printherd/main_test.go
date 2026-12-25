@@ -403,8 +403,9 @@ func TestRunEmptiesStagingDir(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("run never listened")
 	}
-	if ents, err := os.ReadDir(o.staging); err != nil || len(ents) != 0 {
-		t.Errorf("staging dir after startup: %v, %v; want it there and empty", ents, err)
+	// Nothing but the busy file, which is written after the clean-up.
+	if ents, err := os.ReadDir(o.staging); err != nil || len(ents) != 1 || ents[0].Name() != library.BusyFile {
+		t.Errorf("staging dir after startup: %v, %v; want only the busy file", ents, err)
 	}
 	cancel()
 	if err := <-done; err != nil {
