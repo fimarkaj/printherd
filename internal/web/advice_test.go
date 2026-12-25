@@ -63,7 +63,7 @@ func TestDashboardWithoutPrinters(t *testing.T) {
 	_, h := newServer(Deps{})
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "No printers found. Connect a printer to the Pi with a USB cable") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "No printers found. Connect a printer to the Pi with a USB cable") || !strings.Contains(rec.Body.String(), "Only connect a printer that is not printing") {
 		t.Errorf("dashboard = %d, without the text for no printers", rec.Code)
 	}
 }

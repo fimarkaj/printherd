@@ -63,7 +63,7 @@
       {{range .Cards}}
       {{template "card" .}}
       {{else}}
-      <p class="empty" id="no-printers">No printers found. Connect a printer to the Pi with a USB cable and switch it on. It appears here within a few seconds.</p>
+      <p class="empty" id="no-printers">No printers found. Connect a printer to the Pi with a USB cable and switch it on. It appears here within a few seconds. Only connect a printer that is not printing: it is expected to restart when the Pi connects to it.</p>
       {{end}}
     </section>
   </main>

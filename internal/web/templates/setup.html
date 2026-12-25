@@ -76,7 +76,7 @@
         <details class="setup-step{{if .Slicer.Done}} done{{end}}" id="slicer"{{if .Slicer.Open}} open{{end}}>
           {{template "setup-head" .Slicer}}
           <div class="step-body">
-            <p>One file adds every farm printer to PrusaSlicer, with the address and API key filled in. Do this once on each computer that has PrusaSlicer. A printer added later needs a new download and import.</p>
+            <p>One file adds every farm printer to PrusaSlicer, with the address and API key filled in. Do this once on each computer that has PrusaSlicer. A printer added later needs a new download and import. PrusaSlicer is expected to skip printers that it already has: after a change of model or nozzle, delete the old Farm printer there first.</p>
             <p class="looking" data-toggle="no-bundle"{{if .HasBundle}} hidden{{end}}>There is no printer to put in the file yet. Do step 1 first.</p>
             <form method="post" action="/setup/slicer" id="slicer-form" data-toggle="has-bundle"{{if not .HasBundle}} hidden{{end}}>
               <input type="hidden" name="csrf" value="{{.CSRF}}">
