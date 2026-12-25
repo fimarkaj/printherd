@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Installs, updates or removes printherd on a Raspberry Pi or another Linux
-# computer with systemd. Read it before you run it: it runs as root.
+# Installs, updates or removes printherd on a Debian-based Linux with systemd:
+# Raspberry Pi OS, Debian or Ubuntu. Read it before you run it: it runs as
+# root.
 #
 #   curl -fsSL https://github.com/fimarkaj/printherd/releases/latest/download/install.sh | sudo bash
 #
@@ -39,6 +40,7 @@ setup() {
 
   TMP=""
   CHANGED=0 # 1 while new files are in place and the service is not restarted
+  UNVERIFIED=0 # 1 from the restart until the new version is seen to be up
   IDLE_CONFIRMED=0
   TTY_OPEN=0
 }
@@ -118,6 +120,12 @@ check_commands() {
     command -v "$c" >/dev/null 2>&1 || missing="$missing $c"
   done
   [ -z "$missing" ] || die "These commands are missing:$missing"
+}
+
+check_debian() {
+  command -v dpkg >/dev/null 2>&1 || die "This script works on Debian-based systems only: Raspberry Pi OS, Debian
+or Ubuntu. This one does not look like one: it has no dpkg command.
+Nothing was changed."
 }
 
 check_arch() {
@@ -397,21 +405,34 @@ put_file() {
   mv -f "$2.new" "$2"
 }
 
-# keep_old saves what is about to be replaced: in TMP to undo this run, and
-# in PREVIOUS so that the last other version stays on the disk.
+# keep_old saves what is about to be replaced, to undo this run.
 keep_old() {
-  local to new mode
+  local file
   mkdir "$TMP/old"
-  while read -r to new mode; do
-    [ -e "$to" ] || continue
-    cp "$to" "$TMP/old/${to##*/}"
-    if ! cmp -s "$to" "$new"; then
-      put_file "$to" "$PREVIOUS/${to##*/}" "$mode"
+  for file in "$BIN" "$UNIT" "$RULE"; do
+    if [ -e "$file" ]; then cp "$file" "$TMP/old/${file##*/}"; fi
+  done
+}
+
+# save_previous keeps the version that was replaced on the disk: its program,
+# unit and rule together. It does nothing when the program did not change, so
+# that running the same version again keeps the older one.
+save_previous() {
+  local to mode name
+  if [ ! -f "$TMP/old/${BIN##*/}" ] || cmp -s "$TMP/old/${BIN##*/}" "$PKG/printherd"; then
+    return 0
+  fi
+  while read -r to mode; do
+    name=${to##*/}
+    if [ -e "$TMP/old/$name" ]; then
+      put_file "$TMP/old/$name" "$PREVIOUS/$name" "$mode"
+    else
+      rm -f "$PREVIOUS/$name"
     fi
   done <<END
-$BIN $PKG/printherd 755
-$UNIT $PKG/deploy/printherd.service 644
-$RULE $PKG/deploy/70-printherd.rules 644
+$BIN 755
+$UNIT 644
+$RULE 644
 END
 }
 
@@ -445,6 +466,8 @@ on_exit() {
     restore_old
     warn "The program files are as they were before this run."
   fi
+  # The new version stays but was not seen to be up: keep the old one.
+  if [ "$UNVERIFIED" = 1 ]; then save_previous; fi
   if [ -n "$TMP" ]; then rm -rf "$TMP"; fi
   exit "$status"
 }
@@ -508,6 +531,7 @@ It may keep trying to start. To stop it: sudo systemctl disable --now printherd"
   warn ""
   warn "printherd $NEW did not start or does not answer. Putting the old version back."
   restore_old
+  UNVERIFIED=0 # the old version is in its place again
   systemctl reset-failed printherd 2>/dev/null || true
   systemctl restart printherd || true
   if wait_until_up; then
@@ -559,7 +583,12 @@ report() {
     say "It changes each time printherd starts."
   fi
   say ""
-  say "Open the address in a browser. The setup page takes it from there."
+  # There is a setup code only while no password is set.
+  if [ -n "$code" ]; then
+    say "Open the address in a browser. The setup page takes it from there."
+  else
+    say "Open the address in a browser."
+  fi
 }
 
 # ---- install and uninstall ----
@@ -570,7 +599,8 @@ install_printherd() {
 $REPO_URL/releases, or use --from FILE."
   fi
   check_system
-  check_commands dpkg systemctl journalctl useradd usermod udevadm ss curl tar sha256sum awk sed grep cmp df mktemp hostname
+  check_debian
+  check_commands systemctl journalctl useradd usermod udevadm ss curl tar sha256sum awk sed grep cmp df mktemp hostname
   check_arch
   check_disk
   check_old_program
@@ -593,16 +623,20 @@ $REPO_URL/releases, or use --from FILE."
   put_file "$PKG/deploy/printherd.service" "$UNIT" 644
   put_file "$PKG/deploy/70-printherd.rules" "$RULE" 644
   reload
-  systemctl enable printherd
 
-  # Again, directly before the restart: a print may have started since.
+  # Again, before the restart: a print may have started since.
   check_printers starting
+  # Only now: a refusal above must not leave the service enabled.
+  systemctl enable printherd
   # An old list must not outlive the program that wrote it.
   rm -f "$(busy_path)"
   CHANGED=0
+  UNVERIFIED=1
   systemctl reset-failed printherd 2>/dev/null || true
   systemctl restart printherd || true
   if ! wait_until_up; then failed_start; fi
+  UNVERIFIED=0
+  save_previous
   report
 }
 

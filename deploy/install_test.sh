@@ -75,10 +75,19 @@ case $1 in
       InvocationID) echo 0123456789abcdef ;;
     esac
     ;;
-  enable)
+  daemon-reload)
     # Something that happens between the two looks at the printers.
-    if [ -e "$S/busy_on_enable" ]; then cp "$S/busy_on_enable" "$R/run/printherd/busy"; fi
+    if [ -e "$S/busy_on_reload" ]; then cp "$S/busy_on_reload" "$R/run/printherd/busy"; fi
+    if [ -e "$S/plug_on_reload" ]; then
+      mkdir -p "$R/dev/serial/by-id"
+      : >"$R/dev/serial/by-id/usb-Prusa_late"
+    fi
     ;;
+  enable)
+    mkdir -p "$R/etc/systemd/system/multi-user.target.wants"
+    ln -sf "$unit" "$R/etc/systemd/system/multi-user.target.wants/printherd.service"
+    ;;
+  disable) rm -f "$R/etc/systemd/system/multi-user.target.wants/printherd.service" ;;
   restart)
     if grep -q BROKEN "$R/usr/local/bin/printherd"; then
       echo failed >"$S/state_printherd"
@@ -191,7 +200,10 @@ make_package() {
   mkdir -p "$dir/$name/deploy"
   printf '#!/bin/sh\n# %s %s\necho "printherd %s"\n' "$2" "${3:-}" "$1" >"$dir/$name/printherd"
   chmod +x "$dir/$name/printherd"
-  cp "$HERE/printherd.service" "$HERE/70-printherd.rules" "$dir/$name/deploy/"
+  local file
+  for file in printherd.service 70-printherd.rules; do
+    { cat "$HERE/$file"; echo "# from $1"; } >"$dir/$name/deploy/$file"
+  done
   tar -C "$dir" -czf "$PKGS/${3:-}$name.tar.gz" "$name"
   rm -rf "$dir"
   echo "$PKGS/${3:-}$name.tar.gz"
@@ -275,6 +287,16 @@ untouched() { # untouched TREE-BEFORE
   not_called '^\(useradd\|usermod\|userdel\)'
 }
 program() { "$R/usr/local/bin/printherd" -version 2>/dev/null; }
+# is_from VERSION FILE: an installed or kept unit or rule is that version's.
+is_from() { [ "$(tail -n 1 "$2" 2>/dev/null)" = "# from $1" ] || bad "$2 is not from $1"; }
+# previous_is VERSION: program, unit and rule kept are all that version's.
+previous_is() {
+  local dir=$R/usr/local/lib/printherd/previous
+  same "$("$dir/printherd" -version 2>/dev/null)" "printherd $1" "previous program is not $1"
+  is_from "$1" "$dir/printherd.service"
+  is_from "$1" "$dir/70-printherd.rules"
+}
+link_is_there() { [ -L "$R/etc/systemd/system/multi-user.target.wants/printherd.service" ]; }
 
 # ---- tests ----
 
@@ -365,8 +387,9 @@ test_first_install() {
   run --from "$V1"
   ok_status
   same "$(program)" "printherd v0.1.0" "program not installed"
-  cmp -s "$HERE/printherd.service" "$R/etc/systemd/system/printherd.service" || bad "unit not installed"
-  cmp -s "$HERE/70-printherd.rules" "$R/etc/udev/rules.d/70-printherd.rules" || bad "udev rule not installed"
+  is_from v0.1.0 "$R/etc/systemd/system/printherd.service"
+  is_from v0.1.0 "$R/etc/udev/rules.d/70-printherd.rules"
+  link_is_there || bad "not enabled"
   called "^useradd --system --no-create-home --shell /usr/sbin/nologin --user-group printherd"
   called "^usermod -aG dialout printherd"
   called "^systemctl daemon-reload"
@@ -402,14 +425,15 @@ test_second_run_keeps_settings() {
   ok_status
   same "$before" "$(cd "$R" && sha256sum var/lib/printherd/config.json var/lib/printherd/library/a.gcode etc/systemd/system/printherd.service.d/my.conf)" "settings, G-code or drop-in changed"
   same "$(program)" "printherd v0.2.0" "not updated"
-  same "$("$R/usr/local/lib/printherd/previous/printherd" -version)" "printherd v0.1.0" "previous program not kept"
-  [ -e "$R/usr/local/lib/printherd/previous/printherd.service" ] && bad "kept an unchanged unit as previous"
+  previous_is v0.1.0
   not_called "^useradd"
   says_not "Setup code"
+  says_not "setup page"
+  same "$(tail -n 1 <<<"$OUT")" "Open the address in a browser." "wrong last line: $OUT"
   # The same version again keeps the older one as previous.
   run --from "$V2"
   ok_status
-  same "$("$R/usr/local/lib/printherd/previous/printherd" -version)" "printherd v0.1.0" "previous program lost on a second run"
+  previous_is v0.1.0
 }
 
 test_busy_printer_refuses() {
@@ -432,17 +456,70 @@ test_busy_printer_refuses() {
 test_busy_between_checks() {
   new_world
   installed "$V1"
-  printf '7\tsd_printing\n' >"$S/busy_on_enable"
+  printf '7\tsd_printing\n' >"$S/busy_on_reload"
   local before
   before=$(tree)
   run --from "$V2"
   fails
   says "7: sd_printing"
   not_called "^systemctl restart"
-  called "^systemctl enable"
+  not_called "^systemctl enable"
+  called "^systemctl daemon-reload"
   same "$(program)" "printherd v0.1.0" "the old program is not back"
-  cmp -s "$HERE/printherd.service" "$R/etc/systemd/system/printherd.service" || bad "unit changed"
+  is_from v0.1.0 "$R/etc/systemd/system/printherd.service"
   [ ! -e "$R/usr/local/bin/printherd.new" ] || bad "left a .new file"
+}
+
+# A printer is plugged in while a first install is under way.
+test_refused_first_install_leaves_no_link() {
+  new_world
+  touch "$S/plug_on_reload"
+  run --from "$V1" # no terminal to ask on
+  fails
+  says "Prusa printers are connected"
+  link_is_there && bad "the enable link is left"
+  not_called "^systemctl \(enable\|restart\)"
+  [ ! -e "$R/etc/systemd/system/printherd.service" ] || bad "unit left"
+  [ ! -e "$R/usr/local/bin/printherd" ] || bad "program left"
+}
+
+test_no_dpkg() {
+  new_world
+  # A PATH with everything but dpkg, real or fake.
+  local path=$W/nodpkg dir file
+  mkdir "$path"
+  for dir in "$FAKES" /usr/bin /bin /usr/sbin /sbin; do
+    for file in "$dir"/*; do
+      [ "${file##*/}" = dpkg ] || [ -e "$path/${file##*/}" ] || ln -s "$file" "$path/${file##*/}"
+    done
+  done
+  local before
+  before=$(tree)
+  OUT=$(PATH="$path" PRINTHERD_INSTALL_TEST_ROOT="$R" S="$S" TMPDIR="$W/tmp" bash "$INSTALLER" --from "$V1" 2>&1 </dev/null)
+  STATUS=$?
+  fails
+  says "Debian-based"
+  says "no dpkg command"
+  untouched "$before"
+}
+
+test_failed_update_keeps_previous() {
+  new_world
+  installed "$V1"
+  run --from "$V2"
+  ok_status
+  run --from "$BROKEN"
+  fails
+  same "$(program)" "printherd v0.2.0" "not rolled back"
+  previous_is v0.1.0
+}
+
+test_first_failed_update_makes_no_previous() {
+  new_world
+  installed "$V1"
+  run --from "$BROKEN"
+  fails
+  [ ! -e "$R/usr/local/lib/printherd/previous" ] || bad "previous holds the installed version"
 }
 
 test_no_busy_file() {
@@ -586,6 +663,7 @@ END
   printf '#!/usr/bin/env bash\nexit 0\n' >"$FAKES/sleep"
   fails
   says "3: printing"
+  previous_is v0.1.0
   same "$(grep -c '^systemctl restart' "$S/calls")" 1 "restarted over a busy printer"
 }
 
