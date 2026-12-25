@@ -95,6 +95,122 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
         run: go build -trimpath -ldflags "-s -w" -o dist/printherd ./cmd/printherd
 
+  installer:
+    name: installer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: shellcheck deploy/*.sh
+      - name: install_test.sh
+        run: bash deploy/install_test.sh
+
+  # The script on a real systemd, as root. The runner has no printers, so
+  # this does not show anything about USB, udev or a print.
+  installer-arm64:
+    name: installer on arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash # with -e and pipefail
+    env:
+      VERSION: v0.0.0-ci
+      PACKAGE: dist/printherd_v0.0.0-ci_linux_arm64.tar.gz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+          cache-dependency-path: go.sum
+      - name: Build the package and the installer, as release.yml does
+        run: |
+          for arch in arm64 amd64; do
+            deploy/make-package.sh "$VERSION" "$arch" dist
+          done
+          deploy/fill-installer.sh "$VERSION" dist dist/install.sh
+      - name: Choose the port
+        run: |
+          sudo ss -Hltnp
+          if [ -z "$(sudo ss -Hltn 'sport = :80')" ]; then
+            echo "PORT=80" >>"$GITHUB_ENV"
+            exit 0
+          fi
+          echo "::notice::Port 80 is taken on this runner. The test moves printherd to 8088 with a drop-in."
+          sudo mkdir -p /etc/systemd/system/printherd.service.d
+          printf '%s\n' '[Service]' 'ExecStart=' \
+            'ExecStart=/usr/local/bin/printherd -settings-dir /var/lib/printherd -library-dir /var/lib/printherd/library -staging-dir /run/printherd -listen :8088' |
+            sudo tee /etc/systemd/system/printherd.service.d/ci-port.conf
+          echo "PORT=8088" >>"$GITHUB_ENV"
+      - name: First install
+        run: |
+          sudo bash dist/install.sh --from "$PACKAGE" | tee first.log
+          grep -E '^Setup code: [A-Z0-9]{4}-[A-Z0-9]{4}$' first.log
+          systemctl is-active printherd
+          test "$(curl -s -o /dev/null -w '%{http_code}' --noproxy '*' "http://127.0.0.1:$PORT/login")" = 200
+          id -nG printherd | grep -qw dialout
+          sudo test -f /run/printherd/busy
+          test "$(sudo stat -c '%a %s' /run/printherd/busy)" = "644 0"
+      - name: Second run keeps the settings
+        run: |
+          before=$(sudo sha256sum /var/lib/printherd/config.json)
+          sudo bash dist/install.sh --from "$PACKAGE"
+          test "$(sudo sha256sum /var/lib/printherd/config.json)" = "$before"
+          systemctl is-active printherd
+      # The busy line is written by hand. The program rewrites the file only
+      # when a printer's state changes, and there are no printers here, so the
+      # line stays. This shows that the script refuses on a real system when
+      # the file has a line. It does not show that the program writes one:
+      # the Go tests do that, with simulated printers.
+      - name: A busy printer blocks update and uninstall
+        run: |
+          printf 'CI\tprinting\n' | sudo tee /run/printherd/busy
+          pid=$(systemctl show -p MainPID --value printherd)
+          for args in "--from $PACKAGE" "--from $PACKAGE --yes" "--uninstall" "--uninstall --purge --yes"; do
+            # shellcheck disable=SC2086
+            if sudo bash dist/install.sh $args >busy.log 2>&1; then
+              cat busy.log
+              echo "install.sh $args did not refuse"
+              exit 1
+            fi
+            cat busy.log
+            grep -F 'CI: printing' busy.log
+          done
+          test "$(systemctl show -p MainPID --value printherd)" = "$pid"
+          sudo truncate -s 0 /run/printherd/busy
+      # A "newer version" that prints its version and then exits.
+      - name: A version that does not start is rolled back
+        run: |
+          mkdir -p broken/printherd_v0.0.1_linux_arm64/deploy
+          cp deploy/printherd.service deploy/70-printherd.rules broken/printherd_v0.0.1_linux_arm64/deploy/
+          printf '#!/bin/sh\n[ "$1" = -version ] && echo "printherd v0.0.1" && exit 0\nexit 1\n' >broken/printherd_v0.0.1_linux_arm64/printherd
+          tar -C broken -czf broken.tar.gz printherd_v0.0.1_linux_arm64
+          if sudo bash deploy/install.sh --from broken.tar.gz >broken.log 2>&1; then
+            cat broken.log
+            exit 1
+          fi
+          cat broken.log
+          grep -F 'The old version is back and running.' broken.log
+          test "$(/usr/local/bin/printherd -version)" = "printherd $VERSION"
+          systemctl is-active printherd
+      - name: Uninstall keeps the data
+        run: |
+          sudo bash dist/install.sh --uninstall
+          test ! -e /usr/local/bin/printherd
+          test ! -e /etc/systemd/system/printherd.service
+          test ! -e /etc/udev/rules.d/70-printherd.rules
+          if systemctl is-active --quiet printherd; then exit 1; fi
+          sudo test -f /var/lib/printherd/config.json
+      - name: Log, if something failed
+        if: failure()
+        run: sudo journalctl -u printherd --no-pager -n 100
+
   govulncheck:
     name: known vulnerabilities
     runs-on: ubuntu-24.04
