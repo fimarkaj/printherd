@@ -12,7 +12,7 @@
     <div class="narrow">
       <div class="page-head">
         <div>
-          <a class="btn ghost-btn" href="/settings#printers" style="margin:-8px 0 6px -12px">{{template "pf-icon" "arrow-left"}}Settings</a>
+          <a class="btn ghost-btn" href="{{if .FromSetup}}/setup?step=name{{else}}/settings#printers{{end}}" style="margin:-8px 0 6px -12px">{{template "pf-icon" "arrow-left"}}{{if .FromSetup}}Setup{{else}}Settings{{end}}</a>
           <h1>Name the printers</h1>
           <p class="sub" style="max-width:62ch">One printer at a time. The one you are naming shows <b>Name me</b> on its screen; if it is idle it also beeps every couple of seconds until you type its name. Nothing is unplugged and nothing restarts. Leaving this page stops the beeping.</p>
         </div>
@@ -42,12 +42,12 @@
         <section class="panel" id="done" hidden>
           <h2>That was the last printer</h2>
           <p id="summary"></p>
-          <div class="form-actions"><a class="btn primary" href="/">Back to the dashboard</a><button type="button" id="again">Go through them again</button></div>
+          <div class="form-actions">{{if .FromSetup}}<a class="btn primary" href="/setup">Back to setup</a>{{else}}<a class="btn primary" href="/">Back to the dashboard</a>{{end}}<button type="button" id="again">Go through them again</button></div>
         </section>
 
         <section class="panel" id="empty" hidden>
           <h2>No printers yet</h2>
-          <p>No printer has appeared on the dashboard. Plug one in, wait a few seconds and reload this page.</p>
+          <p>No printer has appeared on the dashboard. Plug one in, wait a few seconds and reload this page. Only connect a printer that is not printing: it is expected to restart when the Pi connects to it.</p>
         </section>
 
         <section class="panel" id="olds-section" hidden>

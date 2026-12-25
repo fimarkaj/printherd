@@ -39,6 +39,15 @@
     <div id="offline-banner" class="banner"{{if not .Library.Offline}} hidden{{end}}>{{template "pf-icon" "server-off"}}{{.Library.OfflineText}} Uploads and Start are refused; printers keep reporting.</div>
     <div id="disk-banner" class="banner"{{if not .Library.Warn}} hidden{{end}}>{{template "pf-icon" "alert"}}<span>Disk is {{.Library.UsedPct}}% full: delete old files.</span></div>
     <div id="settings-banner" class="banner"{{if not .Library.SettingsMissing}} hidden{{end}}>{{template "pf-icon" "alert"}}Settings storage missing: changes are kept in memory only and are lost on restart.</div>
+    {{if and .SetupBar .IsAdmin}}
+    <div class="setup-bar">
+      <a href="/setup"><b>Finish setting up</b>{{template "pf-icon" "chevron-right"}}<span>Names, PrusaSlicer and a first print</span></a>
+      <form method="post" action="/setup/finish">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button type="submit" class="ghost-btn icon-btn" aria-label="Dismiss the setup reminder" title="Dismiss. You can open the setup page again from Settings.">{{template "pf-icon" "x"}}</button>
+      </form>
+    </div>
+    {{end}}
     <div class="page-head">
       <div>
         <h1>Printers</h1>
@@ -54,7 +63,7 @@
       {{range .Cards}}
       {{template "card" .}}
       {{else}}
-      <p class="empty" id="no-printers">No printers found. Connect a printer to the Pi with a USB cable and switch it on. It appears here within a few seconds.</p>
+      <p class="empty" id="no-printers">No printers found. Connect a printer to the Pi with a USB cable and switch it on. It appears here within a few seconds. Only connect a printer that is not printing: it is expected to restart when the Pi connects to it.</p>
       {{end}}
     </section>
   </main>

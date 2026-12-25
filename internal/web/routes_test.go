@@ -51,6 +51,10 @@ var routeTable = []struct {
 
 	// Pages and their data.
 	{"GET /{$}", "/", loggedIn},
+	{"GET /setup", "/setup", adminOnly},
+	// Without the form token these answer 403 and change nothing.
+	{"POST /setup/slicer", "/setup/slicer", adminOnly},
+	{"POST /setup/finish", "/setup/finish", adminOnly},
 	{"GET /upload", "/upload", loggedIn},
 	{"GET /library/{$}", "/library/", loggedIn},
 	{"GET /history", "/history", loggedIn},

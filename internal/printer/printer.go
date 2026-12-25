@@ -109,6 +109,10 @@ type Snapshot struct {
 	// SD is the progress of a print from the printer's own SD card, from
 	// M27; zero when there is none.
 	SD marlin.SDProgress
+	// SDHeld is set while the link is lost during a print from the
+	// printer's own SD card (connection_lost): the print may still be
+	// running, and reopening the port would reset the printer and end it.
+	SDHeld bool
 	// Starts counts the prints seen to start on this printer, also from its
 	// SD card. See IfStarts.
 	Starts int
@@ -380,6 +384,7 @@ func (p *Printer) run() {
 				s.setError("", "link lost during a print from the printer's SD card: "+err.Error())
 				s.Temp, s.TempAt = marlin.Temperature{}, time.Time{}
 				s.SD = marlin.SDProgress{}
+				s.SDHeld = true
 			})
 			p.wait(0)
 			continue
@@ -446,7 +451,7 @@ func (p *Printer) backoff() time.Duration {
 // connect opens the link, waits for "start", runs the handshake and then
 // keeps status and streams jobs until the link ends or Close is called.
 func (p *Printer) connect() error {
-	p.update(func(s *Snapshot) { s.State = StateConnecting })
+	p.update(func(s *Snapshot) { s.State, s.SDHeld = StateConnecting, false })
 	port, err := p.open()
 	if err != nil {
 		return fmt.Errorf("open: %w", err)
@@ -498,6 +503,10 @@ func (p *Printer) connect() error {
 	// A reset of the firmware, ClearError or Restart ends it; printherd
 	// never sends M999.
 	var halted bool
+	// stopped: a safety stop was reported since the last handshake or
+	// ClearError, also while stuck for another reason. Such a printer is
+	// not asked about its SD card.
+	var stopped bool
 	// synced: the handshake has completed on this boot. A boot-only host
 	// action after it means the firmware rebooted and "start" was missed.
 	var synced bool
@@ -535,7 +544,7 @@ func (p *Printer) connect() error {
 	handshake := func() error {
 		lk.reset()
 		idle, held, cancelling = false, "", false
-		synced, rebootPending = false, false
+		synced, rebootPending, stopped = false, false, false
 		if err := lk.enqueue("M110 N0", nil); err != nil {
 			return err
 		}
@@ -564,8 +573,8 @@ func (p *Printer) connect() error {
 	}
 	// fail ends the job when it cannot go on. The port stays open:
 	// closing it would reset a printer that may still be printing.
-	// Line numbering starts again and the heaters and fan are turned off;
-	// nothing else is sent until ClearError.
+	// Line numbering starts again and the heaters and fan are turned off.
+	// Until ClearError nothing else is sent, apart from the M27 poll.
 	fail := func(cause Cause, msg string) error {
 		p.log.Error("job failed", "err", msg)
 		lk.reset()
@@ -581,7 +590,8 @@ func (p *Printer) connect() error {
 	}
 	// giveUp stops sending after the firmware rejected the same line too
 	// often. A job fails; otherwise the printer goes to error. Either way
-	// nothing more is sent until ClearError, apart from fail's heaters off.
+	// nothing more is sent until ClearError, apart from fail's heaters off
+	// and the M27 poll.
 	giveUp := func(msg string) error {
 		if p.job != nil {
 			return fail(CauseRejected, msg)
@@ -613,6 +623,7 @@ func (p *Printer) connect() error {
 	// first message is kept: a later "Printer stopped" line adds nothing.
 	shutdown := func(msg string) error {
 		p.log.Error("firmware safety shutdown", "msg", msg)
+		stopped = true
 		if stuck {
 			return nil
 		}
@@ -938,7 +949,7 @@ func (p *Printer) connect() error {
 				p.update(func(s *Snapshot) { s.setError("", "") })
 				break
 			}
-			stuck, halted = false, false
+			stuck, halted, stopped = false, false, false
 			if idle {
 				p.update(func(s *Snapshot) {
 					s.State = p.idleState()
@@ -1211,7 +1222,12 @@ func (p *Printer) connect() error {
 				lastM79 = now
 				err = lk.enqueue("M79", nil)
 			}
-			if err == nil && idle && !stuck && !cancelling && p.job == nil && p.t.sdPoll > 0 &&
+			// Also while the card shows an error: someone can start a
+			// print from the SD card then, and a restart of the program
+			// would end it. Never after a safety stop, and after a failed
+			// job (not idle) only once this boot's handshake was through.
+			if err == nil && (idle || stuck && synced) && !stopped && !cancelling && !closing &&
+				p.job == nil && p.t.sdPoll > 0 &&
 				lk.inflight == nil && len(lk.queue) == 0 && now.Sub(lastSD) >= p.t.sdPoll {
 				lastSD = now
 				err = lk.enqueue("M27", nil)

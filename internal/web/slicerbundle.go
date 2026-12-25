@@ -26,6 +26,12 @@ package web
 //   - host_type = octoprint, print_host = the address (the host, with or
 //     without a scheme), printhost_apikey = the key sent as X-Api-Key.
 //
+// The printer profile is chosen by name from the model and nozzle saved on
+// the setup page (setup.go). The names are those of Prusa's vendor profile
+// PrusaResearch 2.5.20, where the MK3S profiles were renamed to "MK3S &
+// MK3S+"; the 0.4 mm nozzle has no suffix. A printer without a saved choice,
+// and every printer on a linked Pi, gets the MK3S/MK3S+ 0.4 mm profile.
+//
 // Not verified with a real PrusaSlicer yet.
 //
 // The key is in the file, and opens more than a guest may do (the link
@@ -36,21 +42,72 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/fimarkaj/printherd/internal/config"
 )
 
-// slicerPreset is the printer profile every farm printer is linked to.
-// It must match an installed PrusaSlicer printer preset by name.
-const slicerPreset = "Original Prusa i3 MK3S"
+// slicerOption is one choice the setup page offers.
+type slicerOption struct{ Value, Label string }
+
+// The models and nozzles there are profiles for. Nothing else is accepted.
+var (
+	slicerModels  = []slicerOption{{"mk3", "MK3"}, {"mk3s", "MK3S or MK3S+"}}
+	slicerNozzles = []slicerOption{{"0.25", "0.25 mm"}, {"0.4", "0.4 mm"}, {"0.6", "0.6 mm"}, {"0.8", "0.8 mm"}}
+)
+
+var defaultProfile = config.SlicerProfile{Model: "mk3s", Nozzle: "0.4"}
+
+func validProfile(p config.SlicerProfile) bool {
+	has := func(list []slicerOption, v string) bool {
+		return slices.ContainsFunc(list, func(o slicerOption) bool { return o.Value == v })
+	}
+	return has(slicerModels, p.Model) && has(slicerNozzles, p.Nozzle)
+}
+
+// slicerPreset is the name of the PrusaSlicer printer preset for p. It must
+// match an installed preset exactly. An unknown or missing choice is the
+// default.
+func slicerPreset(p config.SlicerProfile) string {
+	if !validProfile(p) {
+		p = defaultProfile
+	}
+	name := "Original Prusa i3 MK3S & MK3S+"
+	if p.Model == "mk3" {
+		name = "Original Prusa i3 MK3"
+	}
+	if p.Nozzle != "0.4" {
+		name += " " + p.Nozzle + " nozzle"
+	}
+	return name
+}
+
+// profile is the saved choice of this Pi's printer id, or the default.
+func (s *server) profile(id string) config.SlicerProfile {
+	if s.cfg == nil {
+		return defaultProfile
+	}
+	s.mu.Lock()
+	key := s.persistKeyLocked(id)
+	s.mu.Unlock()
+	p := defaultProfile
+	s.cfg.View(func(c *config.Config) {
+		if saved, ok := c.SlicerProfiles[key]; ok && validProfile(saved) {
+			p = saved
+		}
+	})
+	return p
+}
 
 // slicerPrinter is one printer in the PrusaSlicer bundle.
 type slicerPrinter struct {
 	// Name is the printer's name as it appears in /printer/<name>, and in
 	// the physical printer's name.
 	Name string
+	// Profile is the model and nozzle; the zero value is the default.
+	Profile config.SlicerProfile
 }
 
 // slicerPrinters is the one list the PrusaSlicer bundle is built from: every
@@ -63,7 +120,7 @@ func (s *server) slicerPrinters() []slicerPrinter {
 	for _, e := range s.list() {
 		n := s.name(e.id)
 		seen[strings.ToLower(n)] = true
-		ps = append(ps, slicerPrinter{Name: n})
+		ps = append(ps, slicerPrinter{Name: n, Profile: s.profile(e.id)})
 	}
 	// Printers on linked Pis (link.go) are reached through this Pi too:
 	// PrusaSlicer uploads to /printer/<name> here and this Pi forwards them.
@@ -115,8 +172,9 @@ func buildSlicerBundle(printers []slicerPrinter, host, apiKey string) string {
 		b.WriteString("host_type = octoprint\n")
 		fmt.Fprintf(&b, "print_host = http://%s/printer/%s\n", iniSafe(host, false), url.PathEscape(p.Name))
 		fmt.Fprintf(&b, "printhost_apikey = %s\n", iniSafe(apiKey, false))
-		fmt.Fprintf(&b, "preset_name = %s\n", slicerPreset)
-		fmt.Fprintf(&b, "preset_names = \"%s\"\n", slicerPreset)
+		preset := slicerPreset(p.Profile)
+		fmt.Fprintf(&b, "preset_name = %s\n", preset)
+		fmt.Fprintf(&b, "preset_names = \"%s\"\n", preset)
 		b.WriteString("printer_technology = FFF\n")
 	}
 	return b.String()

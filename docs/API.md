@@ -5,7 +5,7 @@ printherd has two interfaces for other programs:
 - [The OctoPrint-compatible part](#octoprint-compatible-upload), which PrusaSlicer uses
 - [`/link/v1`](#the-link-interface-linkv1), which one printherd uses to talk to another. **It is internal and can change in any version.**
 
-The routes that the dashboard's own pages use are internal too, and are not described here.
+The routes that the dashboard's own pages use are internal too, and are not described here. This includes `/setup` and the download of the PrusaSlicer setup file. They need an admin login, and the API key does not open them.
 
 ## The API key
 

@@ -82,7 +82,7 @@ Example: `N1 M105*38`
 
 - **unconfirmed**: `M27` answers `SD printing byte <done>/<total>` during a print from the printer's SD card, and `Not SD printing` otherwise.
 
-**printherd:** For its own jobs, progress is the number of acknowledged bytes divided by the file size. PrusaSlicer writes `M73 P<percent> R<minutes>` lines into the file. When they are there, printherd uses them instead. It asks `M27` every 5 seconds while idle, to notice a print from the SD card. See `parseM73` in `internal/printer/job.go` and `sdProgress` in `internal/printer/printer.go`.
+**printherd:** For its own jobs, progress is the number of acknowledged bytes divided by the file size. PrusaSlicer writes `M73 P<percent> R<minutes>` lines into the file. When they are there, printherd uses them instead. It asks `M27` every 5 seconds while idle, to notice a print from the SD card. It also asks while a card shows an error, because a print can be started from the card then too. After a failed job this waits until the handshake of that boot was through. It does not ask after a safety stop. See `parseM73` in `internal/printer/job.go` and `sdProgress` in `internal/printer/printer.go`.
 
 ## Host actions
 
@@ -145,7 +145,7 @@ Because the line in flight finishes first, a cancel during `M109` or `M190` take
 - **unconfirmed**: Whether `action:cancel` is sent as well, and in which order.
 - **unconfirmed**: After such a stop the firmware refuses commands until it is reset or gets `M999`.
 
-**printherd:** It searches each line for these texts, with or without `Error:` in front. The job fails with the firmware's own message, the card shows an error and Start is refused. It never sends `M999`. A person must look at the printer first. The error ends when the printer resets, or when someone presses Restart or Clear error. See `isShutdownMessage` and `shutdown` in `internal/printer/printer.go`.
+**printherd:** It searches each line for these texts, with or without `Error:` in front. The job fails with the firmware's own message, the card shows an error and Start is refused. It never sends `M999`, and it stops asking `M27` until the next handshake or **Clear error**. A person must look at the printer first. The error ends when the printer resets, or when someone presses Restart or Clear error. See `isShutdownMessage` and `shutdown` in `internal/printer/printer.go`.
 
 ## Noticing a reboot without `start`
 

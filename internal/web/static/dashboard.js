@@ -339,7 +339,7 @@
   // panelSig changes when the panel has to be built again; anything else
   // is a number moving and is placed in the existing panel.
   function panelSig(v) {
-    return [v.state, v.alert, v.alertId, v.file, v.gcodeUrl, v.canPause, v.canResume, v.canCancel, v.canClear, v.canRestart, v.canSpeed, v.canIdentify, v.attention, v.lastError, v.cause, v.cancelling].join("|");
+    return [v.state, v.alert, v.alertId, v.file, v.gcodeUrl, v.canPause, v.canResume, v.canCancel, v.canClear, v.canRestart, v.canSpeed, v.canIdentify, v.attention, v.lastError, v.cause, v.cancelling, v.sdPrinting, v.sdHeld].join("|");
   }
 
   function openPanel(id, tab) {
@@ -398,6 +398,11 @@
       case v.state === "error":
         body = `<div class="callout fail">${icon("alert")}<span><b>${esc(v.lastError || "Error")}</b>${esc(v.why)}<ol>${v.steps.split("\n").map((s) => `<li>${esc(s)}</li>`).join("")}${v.clearStep ? `<li>${admin ? "Press Clear error here." : "Ask the farm admin to clear the error."}</li>` : ""}</ol></span></div>` +
           `<dl class="stats">${stat("Nozzle", v.nozzle, "", "nozzle")}${stat("Bed", v.bed, "", "bed")}</dl>`;
+        foot = tools.join("");
+        break;
+      case v.state === "connection_lost" && v.sdHeld:
+        // Clear error and Restart reopen the port, which resets the printer.
+        body = `<div class="callout fail">${icon("unplug")}<span><b>The connection was lost during an SD card print</b>The printer may still be printing. Do not press Clear error or Restart while it is printing: that ends the print.<ol><li>Look at the printer. Wait until it has finished.</li><li>Check the USB cable between the printer and the Pi.</li><li>${admin ? "Then press Clear error here." : "Then ask the farm admin to clear the error."}</li></ol></span></div>`;
         foot = tools.join("");
         break;
       case v.state === "connection_lost":

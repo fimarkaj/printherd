@@ -23,6 +23,10 @@ package web
 //	POST   /printers/{id}/name-me/stop    ... and stops
 //	POST   /name-me/stop                  stops every printer's call
 //	GET    /settings/name-printers        the naming wizard page
+//	GET    /setup                         the first-run setup page (setup.go)
+//	POST   /setup/slicer                  saves model and nozzle, returns the
+//	                                      PrusaSlicer bundle
+//	POST   /setup/finish                  ends the first-run setup
 //	POST   /start/prepare                 form "file" and one or more "printer"
 //	                                      ids: returns the bed-clear question
 //	                                      and a one-time confirmation token
@@ -75,6 +79,7 @@ import (
 	"github.com/fimarkaj/printherd/internal/history"
 	"github.com/fimarkaj/printherd/internal/library"
 	"github.com/fimarkaj/printherd/internal/printer"
+	"github.com/fimarkaj/printherd/internal/web/auth"
 	"github.com/fimarkaj/printherd/internal/web/route"
 )
 
@@ -188,6 +193,9 @@ type server struct {
 	hist *history.Store
 	// infos caches PrusaSlicer metadata per library file (fileinfo.go).
 	infos *library.InfoCache
+	// addrs lists the Pi's IPv4 addresses for the setup page; tests replace
+	// it.
+	addrs func() []string
 }
 
 // Server is the whole HTTP handler: dashboard, login, settings, static
@@ -231,6 +239,7 @@ func newServer(deps Deps) (*server, http.Handler) {
 		tokens:       map[string]pendingStart{},
 		copies:       map[string]jobCopy{},
 		infos:        library.NewInfoCache(512),
+		addrs:        hostIPv4s,
 		apiKey:       deps.APIKey,
 		links:        map[string]*linkState{},
 		linkPoll:     cmp.Or(deps.linkPoll, defaultLinkPoll),
@@ -261,6 +270,9 @@ func newServer(deps Deps) (*server, http.Handler) {
 	}
 	app := route.NewMux()
 	app.HandleFunc("GET /{$}", s.dashboard)
+	app.HandleFunc("GET /setup", s.setupPage)
+	app.HandleFunc("POST /setup/slicer", s.setupSlicer)
+	app.HandleFunc("POST /setup/finish", s.setupFinish)
 	app.HandleFunc("GET /events", s.events)
 	app.HandleFunc("POST /printers/{id}/pause", s.control)
 	app.HandleFunc("POST /printers/{id}/resume", s.control)
@@ -409,7 +421,10 @@ func (s *server) dashboard(w http.ResponseWriter, r *http.Request) {
 		// Blank is the empty card the page clones for a printer that
 		// appears after it loaded.
 		Blank cardView
-	}{pageFor(r, "dashboard"), cards, s.libraryView(), blankCard()}
+		// SetupBar offers an admin to finish the first-run setup.
+		SetupBar bool
+		CSRF     string
+	}{pageFor(r, "dashboard"), cards, s.libraryView(), blankCard(), s.cfg != nil && s.cfg.Setup(), auth.CSRFFrom(r.Context())}
 	renderPage(w, http.StatusOK, "dashboard.html", data)
 }
 

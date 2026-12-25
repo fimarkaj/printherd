@@ -274,5 +274,8 @@ func (s *server) nameWizard(w http.ResponseWriter, r *http.Request) {
 	renderPage(w, http.StatusOK, "name-printers.html", struct {
 		pageInfo
 		JSON template.JS
-	}{pageFor(r, "settings"), template.JS(data)})
+		// FromSetup: the page leads back to the setup page. A fixed flag,
+		// never an address from the request.
+		FromSetup bool
+	}{pageFor(r, "settings"), template.JS(data), r.URL.Query().Get("from") == "setup"})
 }

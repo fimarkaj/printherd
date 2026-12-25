@@ -1,0 +1,160 @@
+{{define "setup-head" -}}
+<summary>
+  <span class="mark" aria-hidden="true"><span class="n">{{.Num}}</span>{{template "pf-icon" "check"}}</span>
+  <span class="what">
+    <h2>{{.Title}}</h2>
+    <span class="status" data-live="status-{{.Key}}">{{if .Done}}<span class="visually-hidden">Done. </span>{{end}}{{.Status}}</span>
+  </span>
+  <span class="turn">{{template "pf-icon" "chevron-down"}}</span>
+</summary>
+{{- end -}}
+<!doctype html>
+<html lang="en">
+<head>
+{{template "pf-head" "Set up"}}
+<script src="/static/setup.js" defer></script>
+</head>
+<body>
+<div class="app">
+  {{template "pf-sidebar" .}}
+  <main class="main">
+    <div class="narrow">
+      <div class="page-head">
+        <div>
+          <h1>Set up your print farm</h1>
+          <p class="sub">Four steps to your first print. You can skip any of them. Settings has a link back to this page.</p>
+        </div>
+      </div>
+      <noscript><p class="msg warn" style="margin-bottom:16px">{{template "pf-icon" "info"}}Without JavaScript this page does not update by itself. Reload it to see new printers.</p></noscript>
+      <p class="visually-hidden" role="status" id="setup-announce"></p>
+      <p class="msg warn" id="setup-stale" style="margin-bottom:16px" role="alert" hidden>{{template "pf-icon" "alert"}}<span>This page stopped updating. Reload it.</span></p>
+      <div class="sections">
+
+        <details class="setup-step{{if .Find.Done}} done{{end}}" id="find"{{if .Find.Open}} open{{end}}>
+          {{template "setup-head" .Find}}
+          <div class="step-body">
+            <p class="msg warn connect-warn">{{template "pf-icon" "alert"}}<span>Only connect a printer that is not printing. It is expected to restart when the Pi connects to it.</span></p>
+            <div data-live="find" data-announce="{{.Find.Status}}">
+              {{if .Printers}}
+              <ul class="found">
+                {{range .Printers}}
+                <li class="{{if .OK}}ok{{else}}not-ok{{end}}"><span class="dot"></span><b>{{.Name}}</b><span>{{.Text}}</span></li>
+                {{end}}
+              </ul>
+              {{else}}
+              <p class="looking">No printer yet. Plug one into the Pi with a USB cable and switch it on. It appears here within a few seconds.</p>
+              {{end}}
+              {{if or (not .Printers) .Trouble}}
+              <h3>If a printer is missing or does not answer</h3>
+              <ul class="tips">
+                <li>Check that the printer is switched on.</li>
+                <li>Use a USB data cable. Many cables only charge.</li>
+                <li>Do not use a cable or adapter that blocks the 5 V line. The MK3's USB chip gets its power from the cable.</li>
+              </ul>
+              {{end}}
+            </div>
+            <p class="faint">printherd is made for the MK3, MK3S and MK3S+.</p>
+            <div class="form-actions" data-live="next-find">
+              {{if .Find.Done}}<a class="btn primary" href="/setup?step=name#name">Continue</a>
+              {{else}}<a class="btn ghost-btn skip" href="/setup?step=name#name">Skip this step</a>{{end}}
+            </div>
+          </div>
+        </details>
+
+        <details class="setup-step{{if .Name.Done}} done{{end}}" id="name"{{if .Name.Open}} open{{end}}>
+          {{template "setup-head" .Name}}
+          <div class="step-body">
+            <p>Give each printer a short name, such as the number on its sign. The naming page shows <b>Name me</b> on one printer's screen at a time, so you know which is which.</p>
+            <div class="form-actions" data-live="next-name">
+              {{if not .Printers}}<a class="btn ghost-btn skip" href="/setup?step=slicer#slicer">Skip this step</a>
+              {{else if .Unnamed}}<a class="btn primary" href="/settings/name-printers?from=setup">{{template "pf-icon" "hash"}}Name the printers</a><a class="btn ghost-btn skip" href="/setup?step=slicer#slicer">Skip this step</a>
+              {{else}}<a class="btn primary" href="/setup?step=slicer#slicer">Continue</a><a class="btn ghost-btn" href="/settings/name-printers?from=setup">Change names</a>{{end}}
+            </div>
+          </div>
+        </details>
+
+        <details class="setup-step{{if .Slicer.Done}} done{{end}}" id="slicer"{{if .Slicer.Open}} open{{end}}>
+          {{template "setup-head" .Slicer}}
+          <div class="step-body">
+            <p>One file adds every farm printer to PrusaSlicer, with the address and API key filled in. Do this once on each computer that has PrusaSlicer. A printer added later needs a new download and import. PrusaSlicer is expected to skip printers that it already has: after a change of model or nozzle, delete the old Farm printer there first.</p>
+            <p class="looking" data-toggle="no-bundle"{{if .HasBundle}} hidden{{end}}>There is no printer to put in the file yet. Do step 1 first.</p>
+            <form method="post" action="/setup/slicer" id="slicer-form" data-toggle="has-bundle"{{if not .HasBundle}} hidden{{end}}>
+              <input type="hidden" name="csrf" value="{{.CSRF}}">
+              <fieldset class="same" data-toggle="same"{{if lt (len .Printers) 2}} hidden disabled{{end}}>
+                <legend class="visually-hidden">One choice for all printers</legend>
+                <label class="tick"><input type="checkbox" name="all" value="1" id="same-all"{{if .AllSame}} checked{{end}}>Same model and nozzle for all printers</label>
+                <div class="choice" id="same-choice">
+                  <label><span>Model</span><select name="model">{{range .Models}}<option value="{{.Value}}"{{if eq .Value $.All.Model}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+                  <label><span>Nozzle</span><select name="nozzle">{{range .Nozzles}}<option value="{{.Value}}"{{if eq .Value $.All.Nozzle}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+                </div>
+                <noscript><p class="faint">While the box is ticked, the choices for single printers below are ignored.</p></noscript>
+              </fieldset>
+              <div class="per-printer" data-live="rows" data-sig="{{.Signature}}">
+                {{range .Printers}}{{$p := .}}
+                <div class="choice-row">
+                  <b>{{.Name}}</b>
+                  <div class="choice">
+                    <label><span>Model<span class="visually-hidden"> of printer {{.Name}}</span></span><select name="model:{{.ID}}">{{range $.Models}}<option value="{{.Value}}"{{if eq .Value $p.Profile.Model}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+                    <label><span>Nozzle<span class="visually-hidden"> of printer {{.Name}}</span></span><select name="nozzle:{{.ID}}">{{range $.Nozzles}}<option value="{{.Value}}"{{if eq .Value $p.Profile.Nozzle}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+                  </div>
+                </div>
+                {{end}}
+              </div>
+              {{if .Linked}}<p class="faint">Printers on linked Pis are set up as MK3S or MK3S+ with a 0.4 mm nozzle. You can change that in PrusaSlicer.</p>{{end}}
+
+              <div class="address">
+                <p>The file will use the address <code>http://{{.Host}}</code></p>
+                {{if .Loopback}}<p class="msg warn">{{template "pf-icon" "alert"}}This address only works on this computer. Open this page with the Pi's address before you download.</p>{{end}}
+                <p class="faint">Names that end in <code>.local</code> do not work on every Windows computer. An address made of numbers is the surer choice.{{if .DotLocal}} You are using a <code>.local</code> name now.{{end}}</p>
+                {{if .Addresses}}
+                <p class="faint">To make the file with a number address, open this page there and log in again:</p>
+                <ul class="links">{{range .Addresses}}<li><a href="{{.URL}}">{{.Text}}</a></li>{{end}}</ul>
+                {{end}}
+              </div>
+
+              <h3>Import it in PrusaSlicer</h3>
+              <ol class="steps">
+                <li><span>Download the setup file with the button below.</span></li>
+                <li><span>In PrusaSlicer choose <b>File, Import, Import Config Bundle</b> and pick the file.</span></li>
+                <li><span>In the list of printers, choose <b>Farm</b> and the printer's name. Check that its printer profile is right.</span></li>
+                <li><span>Delete the file. It contains the API key: whoever has it can control your printers.</span></li>
+              </ol>
+              <p class="faint">This import has not been tested with a real PrusaSlicer yet.</p>
+              <div class="form-actions">
+                <button type="submit" class="primary">{{template "pf-icon" "download"}}Download setup file</button>
+                <span data-live="next-slicer">{{if .Slicer.Done}}<a class="btn" href="/setup?step=print#print">Continue</a>{{else}}<a class="btn ghost-btn skip" href="/setup?step=print#print">Skip this step</a>{{end}}</span>
+              </div>
+            </form>
+            <div class="form-actions" data-toggle="no-bundle"{{if .HasBundle}} hidden{{end}}><a class="btn ghost-btn skip" href="/setup?step=print#print">Skip this step</a></div>
+          </div>
+        </details>
+
+        <details class="setup-step{{if .Print.Done}} done{{end}}" id="print"{{if .Print.Open}} open{{end}}>
+          {{template "setup-head" .Print}}
+          <div class="step-body">
+            <ul class="checks">
+              <li>Choose a small part, such as a 10-minute one.</li>
+              <li>Load filament at the printer.</li>
+              <li>Clean the bed.</li>
+              <li>Stay beside the printer for the whole print.</li>
+              <li>To stop in an emergency, use the printer's power switch.</li>
+              <li>Cancel on the dashboard can take minutes while the printer heats up.</li>
+            </ul>
+            <p>Upload the sliced file, then start it from the dashboard. printherd asks if the bed is clear first.</p>
+            <div class="form-actions">
+              <a class="btn primary" href="/upload">{{template "pf-icon" "upload"}}Upload a file</a>
+              <form method="post" action="/setup/finish">
+                <input type="hidden" name="csrf" value="{{.CSRF}}">
+                <button type="submit">Finish</button>
+              </form>
+            </div>
+          </div>
+        </details>
+
+      </div>
+      <p class="faint setup-out"><a href="/">Go to the dashboard</a></p>
+    </div>
+  </main>
+</div>
+</body>
+</html>

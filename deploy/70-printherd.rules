@@ -1,0 +1,5 @@
+# Keep ModemManager away from Prusa printers (USB vendor 2c99). A printer
+# appears as a serial port, which ModemManager may otherwise open and probe
+# as if it were a modem, while printherd uses it.
+# Install to /etc/udev/rules.d/70-printherd.rules.
+ACTION!="remove", ATTRS{idVendor}=="2c99", ENV{ID_MM_DEVICE_IGNORE}="1"

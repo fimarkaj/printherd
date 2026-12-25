@@ -250,15 +250,17 @@ func (s *server) rename(w http.ResponseWriter, r *http.Request) {
 	} else {
 		delete(s.olds, id)
 	}
-	s.mu.Unlock()
-
-	saveErr := s.saveNames(key, newName, olds)
+	// The pre-selected file moves under the same lock as the name, so no
+	// card shows the new name without it.
 	if s.lib != nil {
 		if f, ok := s.lib.Ready(old); ok {
 			s.lib.ClearReady(old)
 			s.lib.SetReady(newName, f)
 		}
 	}
+	s.mu.Unlock()
+
+	saveErr := s.saveNames(key, newName, olds)
 	if saveErr != nil {
 		log.Printf("web: rename %s to %s: kept in memory only: %v", old, newName, saveErr)
 	} else {

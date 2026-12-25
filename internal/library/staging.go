@@ -388,8 +388,15 @@ func copyTo(path string, r io.Reader, scan io.Writer) (int64, error) {
 	return n, out.Close()
 }
 
-// ClearStaging removes everything in the staging directory: copies left
-// over from a previous run. It leaves the directory itself.
+// BusyFile is the name of the file in the staging directory that lists the
+// printers a restart would interrupt. The program writes it and the
+// installer reads it, so it is not a leftover to clear away.
+const BusyFile = "busy"
+
+// ClearStaging removes everything in the staging directory except BusyFile:
+// copies left over from a previous run. It leaves the directory itself. A
+// second printherd started by hand clears the folder before it finds the
+// port taken, and must not remove the running one's BusyFile.
 func (l *Library) ClearStaging() error {
 	if l.stagingDir == "" {
 		return nil
@@ -400,6 +407,9 @@ func (l *Library) ClearStaging() error {
 	}
 	var errs []error
 	for _, e := range ents {
+		if e.Name() == BusyFile {
+			continue
+		}
 		if err := os.RemoveAll(filepath.Join(l.stagingDir, e.Name())); err != nil {
 			errs = append(errs, err)
 		}
