@@ -59,6 +59,15 @@ type Config struct {
 	// only because this config.json is from before they existed, when both
 	// were always on. An entry goes away when an admin sets that setting.
 	OnByUpgrade []string `json:"on_by_upgrade,omitempty"`
+	// SetupPending is true from the first password of a new install until
+	// someone finishes or dismisses the setup page, then false. Absent: the
+	// first-run setup never began here, as on an upgraded install. See
+	// BeginSetup.
+	SetupPending *bool `json:"setup_pending,omitempty"`
+	// SlicerProfiles maps a printer key, as in Printers, to the model and
+	// nozzle chosen for the PrusaSlicer setup file. A printer without an
+	// entry gets the default. Optional.
+	SlicerProfiles map[string]SlicerProfile `json:"slicer_profiles,omitempty"`
 
 	mu sync.RWMutex
 	// upgraded is the part of OnByUpgrade that this Load added.
@@ -68,6 +77,50 @@ type Config struct {
 	saveMu  sync.Mutex
 	dir     string
 	missing bool
+}
+
+// SlicerProfile is which PrusaSlicer printer profile fits a printer. The
+// values are the ones the setup page offers (see internal/web).
+type SlicerProfile struct {
+	Model  string `json:"model"`
+	Nozzle string `json:"nozzle"`
+}
+
+// AutoName reports whether name is one printherd gave a printer itself,
+// which nobody has replaced yet.
+func AutoName(name string) bool {
+	return strings.HasPrefix(strings.ToLower(name), "unnamed-")
+}
+
+// Setup reports whether the first-run setup is still to be finished.
+func (c *Config) Setup() (pending bool) {
+	c.View(func(c *Config) { pending = c.SetupPending != nil && *c.SetupPending })
+	return pending
+}
+
+// BeginSetup marks the setup as pending, inside Update, when the first
+// password is set. A password set again after a reset changes nothing on a
+// farm that is already in use: one where the setup began before, or that has
+// a printer somebody named, a saved PrusaSlicer choice or a linked Pi.
+func (c *Config) BeginSetup() {
+	if c.SetupPending != nil || len(c.OldNames) > 0 || len(c.SlicerProfiles) > 0 || len(c.LinkedPis) > 0 {
+		return
+	}
+	for _, n := range c.Printers {
+		if !AutoName(n) {
+			return
+		}
+	}
+	on := true
+	c.SetupPending = &on
+}
+
+// EndSetup marks a pending setup as done, inside Update.
+func (c *Config) EndSetup() {
+	if c.SetupPending != nil {
+		off := false
+		c.SetupPending = &off
+	}
 }
 
 // Load reads config.json from dir. On first load it generates an API key and
