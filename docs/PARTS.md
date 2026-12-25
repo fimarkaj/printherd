@@ -36,7 +36,7 @@ An MK3 that is switched off still appears on the Pi, for the same reason. The ca
 
 ## More than four printers
 
-You need a USB hub with its own power supply. Up to 10 printers on one Pi is a design target. **No hub has been tested, and nobody has run more than four printers on one Pi with this program.** Test every printer you add.
+You need a USB hub with its own power supply. Up to 10 printers on one Pi is a design target. **No hub has been tested, and more than four printers on one Pi has not been tried.** Test every printer you add.
 
 Another way is a second Pi with printherd. One dashboard can show the printers of both. See "Linked Pis" in [DESIGN.md](DESIGN.md#linked-pis).
 
