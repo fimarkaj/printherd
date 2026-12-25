@@ -10,8 +10,9 @@
 # a printer's own SD card. The heaters may be on at that moment. So the script
 # looks before it does any of the three, and asks when it cannot know.
 #
-# Everything is in functions and the last line calls main, so that a download
-# that was cut off part way does nothing.
+# Everything is in functions and the last line calls main inside braces, so
+# that a download that was cut off part way does nothing: with only a part of
+# that line, bash sees an unfinished group and runs none of it.
 set -euo pipefail
 
 setup() {
@@ -39,6 +40,8 @@ setup() {
   YES=0
 
   TMP=""
+  KEEP_TMP=0 # 1 when TMP holds the only copy of files that were not put back
+  NOT_RESTORED=""
   CHANGED=0 # 1 while new files are in place and the service is not restarted
   UNVERIFIED=0 # 1 from the restart until the new version is seen to be up
   IDLE_CONFIRMED=0
@@ -235,6 +238,14 @@ check_port() {
 Nothing was changed. Stop or remove that program, then run this again."
 }
 
+# take_lock stops a second run of this script while one is working. The lock
+# ends with the process. /run is writable by root only.
+take_lock() {
+  exec 9>"$ROOT/run/printherd-install.lock" || die "Cannot make the lock file in /run."
+  flock -n 9 || die "Another run of this script is working now. Nothing was changed.
+Wait until it has ended, then try again."
+}
+
 # ---- are the printers idle? ----
 
 # busy_path is the file in which the running program lists the printers that
@@ -252,18 +263,30 @@ prusa_devices() {
   done
 }
 
+# list_unknown says that the busy list is there but is not a normal file. The
+# folder belongs to the printherd user, so root does not follow a link in it.
+list_unknown() {
+  [ -L "$1" ] || { [ -e "$1" ] && [ ! -f "$1" ]; }
+}
+
 refuse_if_listed() {
   local name state
+  if list_unknown "$1"; then
+    die "printherd was not stopped or restarted.
+$1 is not a normal file, so it is not known whether a
+printer is busy. Nothing should make such a file. Look into it first."
+  fi
   [ -s "$1" ] || return 0
   warn ""
   warn "These printers are busy. A restart of printherd would end their prints:"
   while IFS=$'\t' read -r name state || [ -n "$name" ]; do
     warn "  $name: $state"
-  done < <(tr -d '\000-\010\013-\037\177' <"$1")
+  done < <(head -c 4096 "$1" | tr -d '\000-\010\013-\037\177' | head -n 40)
   die "printherd was not stopped or restarted. No option changes this.
 Wait until the prints are done, then run this again.
 A printer listed as connection_lost may still be printing from its SD card.
-Look at the printer, then press Clear error on the dashboard."
+Do not press Clear error or Restart while it is still printing: that ends the
+print. Wait until the printer has finished, then press Clear error."
 }
 
 open_tty() {
@@ -397,12 +420,15 @@ check_not_older() {
 # ---- changes ----
 
 # put_file FROM TO MODE replaces TO in one step.
+# It is one chain, so that it also stops at the first failure where "set -e"
+# is off: a file that was copied only in part must never be moved into place.
 put_file() {
-  mkdir -p "$(dirname "$2")"
-  cp "$1" "$2.new"
-  chmod "$3" "$2.new"
-  if [ -z "$ROOT" ]; then chown root:root "$2.new"; fi
-  mv -f "$2.new" "$2"
+  if mkdir -p "$(dirname "$2")" && cp "$1" "$2.new" && chmod "$3" "$2.new" &&
+    { [ -n "$ROOT" ] || chown root:root "$2.new"; } && mv -f "$2.new" "$2"; then
+    return 0
+  fi
+  rm -f "$2.new"
+  return 1
 }
 
 # keep_old saves what is about to be replaced, to undo this run.
@@ -416,24 +442,27 @@ keep_old() {
 
 # save_previous keeps the version that was replaced on the disk: its program,
 # unit and rule together. It does nothing when the program did not change, so
-# that running the same version again keeps the older one.
+# that running the same version again keeps the older one. The set is built
+# beside the old one first, so that the two are never mixed.
 save_previous() {
-  local to mode name
+  local file mode
   if [ ! -f "$TMP/old/${BIN##*/}" ] || cmp -s "$TMP/old/${BIN##*/}" "$PKG/printherd"; then
     return 0
   fi
-  while read -r to mode; do
-    name=${to##*/}
-    if [ -e "$TMP/old/$name" ]; then
-      put_file "$TMP/old/$name" "$PREVIOUS/$name" "$mode"
-    else
-      rm -f "$PREVIOUS/$name"
+  rm -rf "$PREVIOUS.new"
+  for file in "$BIN" "$UNIT" "$RULE"; do
+    [ -e "$TMP/old/${file##*/}" ] || continue
+    mode=644
+    [ "$file" != "$BIN" ] || mode=755
+    if ! put_file "$TMP/old/${file##*/}" "$PREVIOUS.new/${file##*/}" "$mode"; then
+      rm -rf "$PREVIOUS.new"
+      warn "Could not keep a copy of the version from before."
+      return 0
     fi
-  done <<END
-$BIN 755
-$UNIT 644
-$RULE 644
-END
+  done
+  if ! { rm -rf "$PREVIOUS" && mv "$PREVIOUS.new" "$PREVIOUS"; }; then
+    warn "Could not keep a copy of the version from before."
+  fi
 }
 
 reload() {
@@ -442,33 +471,53 @@ reload() {
   udevadm control --reload-rules || warn "Could not reload the udev rules. They apply after a restart of the computer."
 }
 
+# restore_old puts every file back that it can. NOT_RESTORED names the others.
 restore_old() {
   local to mode
+  NOT_RESTORED=""
   while read -r to mode; do
-    if [ -e "$TMP/old/${to##*/}" ]; then
-      put_file "$TMP/old/${to##*/}" "$to" "$mode"
+    if cmp -s "$TMP/old/${to##*/}" "$to"; then
+      continue # not replaced yet, or the same in both versions
+    elif [ -e "$TMP/old/${to##*/}" ]; then
+      put_file "$TMP/old/${to##*/}" "$to" "$mode" || NOT_RESTORED="$NOT_RESTORED $to"
     else
-      rm -f "$to" "$to.new"
+      rm -f "$to" "$to.new" || NOT_RESTORED="$NOT_RESTORED $to"
     fi
   done <<END
 $BIN 755
 $UNIT 644
 $RULE 644
 END
-  reload
+  reload || warn "systemd could not be told about the files."
+  [ -z "$NOT_RESTORED" ]
+}
+
+# put_back undoes this run, and says so only if that worked.
+put_back() {
+  if restore_old; then
+    warn "The program files are as they were before this run."
+    return 0
+  fi
+  KEEP_TMP=1
+  warn ""
+  warn "NOT everything could be put back. These files are not as before:"
+  warn " $NOT_RESTORED"
+  warn "Each is complete: it is the old file or the new one, not a part of one."
+  warn "The files from before are in $TMP/old until the computer restarts."
+  warn "To repair: see why files cannot be written (a full disk? run: df -h),"
+  warn "make room, and run the install command again. Do not restart the computer"
+  warn "before that."
+  return 1
 }
 
 # shellcheck disable=SC2317 # called by the trap
 on_exit() {
   local status=$?
   set +e
-  if [ "$CHANGED" = 1 ]; then
-    restore_old
-    warn "The program files are as they were before this run."
-  fi
+  if [ "$CHANGED" = 1 ]; then put_back; fi
   # The new version stays but was not seen to be up: keep the old one.
   if [ "$UNVERIFIED" = 1 ]; then save_previous; fi
-  if [ -n "$TMP" ]; then rm -rf "$TMP"; fi
+  if [ -n "$TMP" ] && [ "$KEEP_TMP" = 0 ]; then rm -rf "$TMP"; fi
   exit "$status"
 }
 
@@ -523,14 +572,17 @@ It may keep trying to start. To stop it: sudo systemctl disable --now printherd"
   fi
   # It may be running all the same, and a print may have been started.
   busy=$(busy_path)
-  if [ -s "$busy" ]; then
-    warn "printherd $NEW is installed and lists busy printers, so the old version"
+  if [ -s "$busy" ] || list_unknown "$busy"; then
+    warn "printherd $NEW is installed and printers may be busy, so the old version"
     warn "is not put back now."
     refuse_if_listed "$busy"
   fi
   warn ""
   warn "printherd $NEW did not start or does not answer. Putting the old version back."
-  restore_old
+  if ! put_back; then
+    UNVERIFIED=0
+    die "The update failed, and the old version is not back."
+  fi
   UNVERIFIED=0 # the old version is in its place again
   systemctl reset-failed printherd 2>/dev/null || true
   systemctl restart printherd || true
@@ -600,7 +652,8 @@ $REPO_URL/releases, or use --from FILE."
   fi
   check_system
   check_debian
-  check_commands systemctl journalctl useradd usermod udevadm ss curl tar sha256sum awk sed grep cmp df mktemp hostname
+  check_commands flock systemctl journalctl useradd usermod udevadm ss curl tar sha256sum awk sed grep cmp df mktemp hostname
+  take_lock
   check_arch
   check_disk
   check_old_program
@@ -642,7 +695,8 @@ $REPO_URL/releases, or use --from FILE."
 
 uninstall_printherd() {
   check_system
-  check_commands systemctl udevadm
+  check_commands flock systemctl udevadm
+  take_lock
   check_printers
   if [ "$PURGE" = 1 ]; then
     open_tty || die "--purge asks you to confirm, and there is no terminal. Nothing was changed."
@@ -688,4 +742,4 @@ main() {
   fi
 }
 
-main "$@"
+{ main "$@"; }

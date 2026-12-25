@@ -22,7 +22,12 @@ REAL_DPKG=$(command -v dpkg) || {
   exit 1
 }
 REAL_DF=$(command -v df)
-export REAL_DPKG REAL_DF
+REAL_CP=$(command -v cp)
+command -v flock >/dev/null || {
+  echo "these tests need flock"
+  exit 1
+}
+export REAL_DPKG REAL_DF REAL_CP
 
 SECRET=APIKEY-THAT-MUST-NEVER-BE-PRINTED
 
@@ -76,6 +81,7 @@ case $1 in
     esac
     ;;
   daemon-reload)
+    if [ -e "$S/full_on_reload" ]; then cp "$S/full_on_reload" "$S/disk_full"; fi
     # Something that happens between the two looks at the printers.
     if [ -e "$S/busy_on_reload" ]; then cp "$S/busy_on_reload" "$R/run/printherd/busy"; fi
     if [ -e "$S/plug_on_reload" ]; then
@@ -186,6 +192,17 @@ END
 fake sleep <<'END'
 exit 0
 END
+# cp as on a full disk: part of the file is written, then it fails. The file
+# disk_full holds a pattern for the destinations that fail.
+fake cp <<'END'
+dest=${*: -1}
+if [ -e "$S/disk_full" ] && [[ $dest == $(cat "$S/disk_full") ]]; then
+  head -c 7 "$1" >"$dest"
+  echo "cp: error writing '$dest': No space left on device" >&2
+  exit 1
+fi
+exec "$REAL_CP" "$@"
+END
 
 # ---- packages ----
 
@@ -246,7 +263,7 @@ run() {
   case $OUT in
     *"$SECRET"*) bad "the API key was printed" ;;
   esac
-  [ -z "$(ls -A "$W/tmp")" ] || bad "temporary files left behind: $(ls -A "$W/tmp")"
+  [ -n "${MAY_KEEP:-}" ] || [ -z "$(ls -A "$W/tmp")" ] || bad "temporary files left behind: $(ls -A "$W/tmp")"
 }
 
 # installed VERSION-PACKAGE: a finished earlier install, service running.
@@ -265,7 +282,8 @@ printer_plugged_in() {
 # tree is every file below the test root with its content, without what the
 # tests themselves write.
 tree() {
-  (cd "$R" && find . ! -path './dev/*' | sort && find . -type f ! -path './dev/*' -exec sha256sum {} + | sort)
+  (cd "$R" && find . ! -path './dev/*' ! -name printherd-install.lock | sort &&
+    find . -type f ! -path './dev/*' ! -name printherd-install.lock -exec sha256sum {} + | sort)
 }
 
 FAILED=0
@@ -711,6 +729,120 @@ test_build_from_source_is_newer_than_its_tag() {
   says "cannot be compared"
 }
 
+test_connection_lost_advice() {
+  new_world
+  installed "$V1"
+  busy '2\tconnection_lost\n'
+  run --from "$V2"
+  fails
+  says "Do not press Clear error or Restart while it is still printing"
+  says "Wait until the printer has finished, then press Clear error."
+}
+
+test_busy_list_is_not_a_normal_file() {
+  new_world
+  installed "$V1"
+  local before kind args
+  echo secret-of-another-file >"$W/elsewhere"
+  for kind in link empty-link dangling fifo dir; do
+    rm -rf "$R/run/printherd/busy"
+    : >"$W/empty"
+    case $kind in
+      link) ln -s "$W/elsewhere" "$R/run/printherd/busy" ;;
+      empty-link) ln -s "$W/empty" "$R/run/printherd/busy" ;;
+      dangling) ln -s "$W/nothing" "$R/run/printherd/busy" ;;
+      fifo) mkfifo "$R/run/printherd/busy" ;;
+      dir) mkdir "$R/run/printherd/busy" ;;
+    esac
+    before=$(tree)
+    for args in "--from $V2 --yes" "--uninstall --yes"; do
+      # shellcheck disable=SC2086
+      run $args
+      fails
+      says "is not a normal file"
+      says_not "secret-of-another-file"
+      untouched "$before"
+    done
+  done
+}
+
+test_long_busy_list_is_cut() {
+  new_world
+  installed "$V1"
+  local i
+  for ((i = 0; i < 2000; i++)); do printf 'p%d\tprinting\n' "$i"; done >"$R/run/printherd/busy"
+  run --from "$V2"
+  fails
+  says "p0: printing"
+  says_not "p50: printing"
+  [ "${#OUT}" -lt 3000 ] || bad "printed ${#OUT} characters"
+}
+
+test_second_installer_at_the_same_time() {
+  new_world
+  installed "$V1"
+  local before args
+  before=$(tree)
+  exec 8>"$R/run/printherd-install.lock"
+  flock -n 8 || bad "could not take the lock"
+  for args in "--from $V2" "--uninstall"; do
+    # shellcheck disable=SC2086
+    run $args
+    fails
+    says "Another run of this script is working"
+    untouched "$before"
+  done
+  exec 8>&-
+  run --from "$V2"
+  ok_status
+}
+
+# The disk fills after the new files are in place, and a print has started:
+# putting the old files back fails too.
+test_disk_full_while_putting_back() {
+  new_world
+  installed "$V1"
+  printf '7\tprinting\n' >"$S/busy_on_reload"
+  echo '*.new' >"$S/full_on_reload"
+  MAY_KEEP=1 run --from "$V2" # it keeps the old files
+  fails
+  says "7: printing"
+  says "NOT everything could be put back"
+  says "/usr/local/bin/printherd"
+  says "df -h"
+  says_not "are as they were before"
+  # Whole files, never a part of one.
+  same "$(program)" "printherd v0.2.0" "the program was cut off"
+  is_from v0.2.0 "$R/etc/systemd/system/printherd.service"
+  [ ! -e "$R/usr/local/bin/printherd.new" ] || bad "left a .new file"
+  local kept
+  kept=$(sed -n 's/^The files from before are in \(.*\) until .*/\1/p' <<<"$OUT")
+  same "$("$kept/printherd" -version 2>/dev/null)" "printherd v0.1.0" "the old program is not kept: $kept"
+  rm -rf "${W:?}/tmp"/*
+  # With room again, the same command repairs it.
+  rm "$S/disk_full" "$S/full_on_reload" "$S/busy_on_reload"
+  : >"$R/run/printherd/busy"
+  run --from "$V2"
+  ok_status
+}
+
+# The disk is full from the start: nothing changed, and it says so truly.
+test_disk_full_while_installing() {
+  new_world
+  installed "$V1"
+  echo '*/usr/local/bin/printherd.new' >"$S/disk_full"
+  local before
+  before=$(tree)
+  run --from "$V2"
+  fails
+  says "No space left"
+  says "are as they were before"
+  says_not "NOT everything"
+  not_called "^systemctl restart"
+  same "$(program)" "printherd v0.1.0" "program changed"
+  [ ! -e "$R/usr/local/bin/printherd.new" ] || bad "left a .new file"
+}
+
 test_uninstall_keeps_data() {
   new_world
   installed "$V1"
@@ -813,7 +945,11 @@ test_cut_off_download_does_nothing() {
   }
   # After every line but the last, and in the middle of lines.
   for ((n = 1; n < lines; n++)); do head -n "$n" "$FILLED" | cut_run; done
-  for ((n = 97; n < size - 12; n += 397)); do head -c "$n" "$FILLED" | cut_run; done
+  for ((n = 97; n < size - 300; n += 397)); do head -c "$n" "$FILLED" | cut_run; done
+  # Every cut in the last lines. Without its final newline the file is whole,
+  # so the last cut to try is the one that takes the closing brace.
+  for ((n = size - 300; n <= size - 2; n++)); do head -c "$n" "$FILLED" | cut_run; done
+  [ "$(tail -n 1 "$FILLED")" = '{ main "$@"; }' ] || bad "the last line changed: look at the cuts again"
   [ ! -s "$S/calls" ] || bad "a cut script ran: $(head -n 3 "$S/calls")"
   same "$before" "$(tree)" "a cut script changed files"
 }
