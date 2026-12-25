@@ -23,6 +23,10 @@ The page (Settings, "Name the printers") that goes through the printers one at a
 The state of a print that the printer is holding until a person deals with it at the printer: a filament runout, a filament change, or a wait for the knob. It has no time limit. A failed print or a lost connection is not "needs attention".
 _Avoid_: error, paused
 
+**Busy printer**:
+A printer with a print that would end if printherd restarted: printing, pausing, paused, needing attention, being cancelled, or printing from its own SD card.
+_Avoid_: active, occupied
+
 **Linked Pi**:
 Another Pi running printherd, whose printers this one shows and controls. It keeps its own dashboard, library and settings.
 _Avoid_: slave, node, cluster
@@ -52,3 +56,20 @@ A file sent from PrusaSlicer for one printer that is waiting for a person to sta
 
 **Bed-clear question**:
 The "Is the bed clear?" confirmation every start from the dashboard goes through.
+
+**PrusaSlicer setup file**:
+The file an admin downloads once and imports into PrusaSlicer, so that every printer appears there. It contains the API key.
+_Avoid_: bundle, profile, config
+
+## Setting up
+
+**Installer**:
+The script `install.sh` that puts one version of printherd on a Pi and updates it later. It refuses to work while there is a **busy printer**.
+
+**Setup code**:
+The one-time code that proves that the person choosing the first admin password can read the Pi's log. It changes at every start.
+_Avoid_: PIN, token, key
+
+**Setup page**:
+The page that takes a new admin from the first password to the first print: find the printers, name them, connect PrusaSlicer. It uses the **naming wizard** for the names.
+_Avoid_: setup wizard, onboarding
