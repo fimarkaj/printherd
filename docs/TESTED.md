@@ -24,6 +24,11 @@ The tests run with `go test ./...` and need no printer. They use the simulator i
 - **Login:** setup code, roles, and who may use which page.
 - **The PrusaSlicer interface:** requests like the ones PrusaSlicer sends, but sent by the tests.
 - **Linked Pis:** two copies of the program on one computer.
+- **The setup page:** who may open it, its steps, and the profile names in the PrusaSlicer setup file.
+- **The busy list** that the installer reads, with simulated printers.
+- **The installer** (`deploy/install_test.sh`): refusals, updates, putting the old version back and removal, with stand-ins for `systemctl` and other commands.
+
+CI also runs the installer on an arm64 Ubuntu machine with systemd and without printers.
 
 **What this proves is limited.** The simulator was written from the notes in [PROTOCOL.md](PROTOCOL.md), and most of those are unconfirmed. If a note is wrong, the simulator is wrong in the same way, and the test still passes.
 
@@ -46,12 +51,14 @@ The tests run with `go test ./...` and need no printer. They use the simulator i
 - USB hubs, long cables, and cables without the 5 V line.
 - Memory and CPU use with real printers.
 - Running for days or weeks.
-- The systemd service. The unit file passed `systemd-analyze verify`, but it has not been run.
+- The systemd service on a Pi. CI starts it on Ubuntu, without printers.
+- The installer on a real Pi: a first install, an update, and the refusal during a real print.
+- The udev rule.
 - The steps in [INSTALL.md](INSTALL.md), [UPGRADE.md](UPGRADE.md), [UNINSTALL.md](UNINSTALL.md) and [WINDOWS-SHARE.md](WINDOWS-SHARE.md) as a whole.
 
 **Around it**
 
-- A real PrusaSlicer, both for uploads and for importing the setup file.
+- A real PrusaSlicer, both for uploads and for importing the setup file, for any model or nozzle.
 - A real network share, and what happens when its computer is switched off.
 - Two real Pis linked to each other.
 - Phones, tablets, and browsers other than Chrome.

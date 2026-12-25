@@ -18,6 +18,7 @@ Read before you change something:
 - Heaters off after a failed or interrupted job while the link is up. Closing during a job tries it too, for a limited time.
 - Never send `M999`. Never cancel a paused print with `M602`.
 - Never close and reopen a port during a print: it is expected to reset the printer.
+- The installer never stops or restarts the service while the busy file lists a printer. No option changes that.
 - `echo:busy:` of any kind means wait, without a time limit. Temperature lines restart the `ok` timer only during a heat wait.
 
 ## Constraints
@@ -35,6 +36,8 @@ Read before you change something:
 ## Tests
 
 Every behaviour change has a test, against `internal/sim` if a printer is involved. Keep the fault tests: checksum resend, lost `ok`, disconnect during a print, garbage lines. A new route must be added to the route table in `internal/web/routes_test.go`.
+
+A change to `deploy/` also needs `bash deploy/install_test.sh` (it needs Linux with `dpkg`).
 
 The simulator follows PROTOCOL.md, so a passing test says nothing about a real printer. Never write that something works on hardware unless a person tested it. Mark new printer facts as seen on hardware, from firmware source, or unconfirmed.
 
