@@ -16,9 +16,10 @@ One Raspberry Pi runs several Prusa MK3, MK3S or MK3S+ printers over USB. People
 A release has one script, `install.sh`, that installs exactly that version. Running the script of a newer release updates. [ADR 0001](adr/0001-one-command-installer.md) says why.
 
 - Stopping or restarting printherd is expected to reset the printers, so the installer looks first. It refuses while a printer on this Pi is busy, and no option changes that. It asks when it cannot know: the running program has no busy list, or Prusa printers are plugged in while printherd is not running.
-- **The busy list** is the file `busy` in the staging folder, one line with name and state for each busy printer. The program keeps it up to date. It lists printing, pausing, paused, needs attention, a cancel that is not finished, printing from SD, and a lost connection during a print from SD.
+- **The busy list** is the file `busy` in the staging folder, one line with name and state for each busy printer. The program keeps it up to date. It lists printing, pausing, paused, needs attention, a cancel that is not finished, printing from SD (also on a card that shows an error), and a lost connection during a print from SD.
 - It does not install an older version over a newer one.
-- If an update does not start or does not answer within 30 seconds, it puts the old files back. If the new version already lists a busy printer, it leaves it in place.
+- Only one run of the script works at a time.
+- If an update does not start or does not answer within 30 seconds, it puts the old files back. If the new version already lists a busy printer, it leaves it in place. If a file cannot be put back, for example on a full disk, it says which one.
 - It also installs a udev rule that tells ModemManager to leave Prusa devices alone.
 
 ## The setup page
@@ -88,6 +89,8 @@ A card shows the state, temperatures, file, progress and time left. The numbers 
 
 Prints started from a printer's own SD card are shown with their progress. They can be paused and stopped only at the printer.
 
+printherd asks each idle printer every 5 seconds whether it prints from its card. It also asks while a card shows an error, but not after the firmware stopped itself for safety. Such a card keeps its error, offers no **Restart**, and says that the printer is printing.
+
 ## Print history
 
 Every print that ends is recorded: printer, file, start and end time, outcome, and where it came from (PrusaSlicer, browser or SD card). The outcome is finished, cancelled, failed or interrupted. The newest 5000 records are kept, and no names of people. For prints from an SD card the file name is unknown and the outcome is only a rough guess.
@@ -136,6 +139,7 @@ One Pi can show and control the printers of others. An admin adds the other Pi i
 | What happens | What printherd does |
 |---|---|
 | USB link lost during a print | The print is marked interrupted, the card says "Connection lost" and an alert appears. It does **not** reconnect or resume. The port stays closed until an admin presses Clear error or Restart |
+| USB link lost during a print from the SD card | The card says "Connection lost" and that the printer may still be printing. Clear error would reopen the port, which is expected to end that print. Wait until it has finished |
 | USB link lost while idle | It reconnects by itself |
 | Printer is switched off, but on USB | The card asks "No answer. Is the printer switched on?" It tries again by itself, at least once a minute |
 | The printer's port cannot be opened | The card says why: no permission (the user is not in the `dialout` group), or another program uses the port. It tries again by itself |

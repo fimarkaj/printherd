@@ -60,7 +60,7 @@ Both `POST` routes check a form token that belongs to the login. The page is com
 
 ## The busy file
 
-`cmd/printherd/busy.go` writes `busy` in the staging folder: one line, `name<TAB>state`, for each printer whose print a restart would end. An empty file means that none is busy. It subscribes to the printers' status like the web server does, so it never blocks one. It rewrites the file through a rename when the content changes, and every 5 seconds it checks that the file is still there. If it cannot write, it removes the file, and the installer then asks the person. Writing stops before the ports close, so a shutdown does not empty the list.
+`cmd/printherd/busy.go` writes `busy` in the staging folder: one line, `name<TAB>state`, for each printer whose print a restart would end. An empty file means that none is busy. It subscribes to the printers' status like the web server does, so it never blocks one. It rewrites the file through a rename when the content changes. Every 5 seconds it compares the file with what it should hold, and writes it again if it differs, for example after a second printherd was started by hand with the same folder. If it cannot write, it removes the file, and the installer then asks the person. Writing stops before the ports close, so a shutdown does not empty the list.
 
 ## One goroutine per printer
 

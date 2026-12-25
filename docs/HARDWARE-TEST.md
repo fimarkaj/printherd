@@ -225,6 +225,10 @@ These answer open questions in [PROTOCOL.md](PROTOCOL.md). None of them blocks a
   - **Do:** Start a print from the printer's own menu.
   - **Expect:** The card says "Printing from SD" and shows the percent.
   - **Record:** The `M27` replies, and how long the card took to notice.
+- [ ] **Paused print from the SD card**
+  - **Do:** Start a print from the printer's own menu, then pause it with the knob. Wait two minutes.
+  - **Expect:** `M27` still reports the print, and the card still says "Printing from SD". If `M27` says `Not SD printing`, the busy list misses a paused SD print, and an update would end it. Report this.
+  - **Record:** The `M27` replies while paused, and what the card says.
 - [ ] **Service restart during an SD print** (use a print you can lose)
   - **Do:** Run `sudo systemctl restart printherd` during a print from the SD card.
   - **Expect:** The printer resets and the print is lost.

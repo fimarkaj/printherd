@@ -16,6 +16,7 @@ This will be v0.1.0, the first public version. **It is a beta.** The automatic t
 - Alerts when a print finishes, fails, or needs someone.
 - Print history, and logins for an admin and for guests.
 - One command installs and updates it on the Pi. It refuses to stop or restart the program while a printer is busy, puts the old version back if a new one does not start, and can remove the program again.
+- A print from the SD card is noticed also while a card shows an error. After a lost connection during such a print, the dashboard says not to clear the error until it has finished.
 - A setup page takes a new admin from the first password to the first print.
 - The PrusaSlicer setup file is made for the model (MK3, MK3S or MK3S+) and nozzle that you choose.
 - A udev rule tells ModemManager to leave Prusa printers alone.

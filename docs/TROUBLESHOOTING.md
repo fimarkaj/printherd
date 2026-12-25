@@ -32,7 +32,10 @@ The installer is `install.sh`. It shows one of these and stops. `<...>` stands f
 | **Not enough disk space in <folder>. 100 MB must be free.** | Delete files. `df -h` shows the space |
 | **The older program "printfarm" is running. Both would open the same printers.** | Follow [UPGRADE.md](UPGRADE.md#from-printfarm-to-printherd) |
 | **Port <number> is used by another program: <name>.** | Stop or remove that program, then run the installer again |
-| **These printers are busy. A restart of printherd would end their prints:** | Wait until the prints are done. No option changes this. For `connection_lost`, look at the printer, which may still be printing from its SD card, then press **Clear error** |
+| **These printers are busy. A restart of printherd would end their prints:** | Wait until the prints are done. No option changes this. For `connection_lost`, the printer may still be printing from its SD card. Do not press **Clear error** or **Restart** while it is printing: that ends the print. Wait until it has finished, then press **Clear error** |
+| **... is not a normal file, so it is not known whether a printer is busy.** | The busy list was replaced by something else. The program does not do this. Find out what did, before you remove it |
+| **Another run of this script is working now.** | Wait until the other run has ended |
+| **NOT everything could be put back.** | Some files could not be written, often because the disk is full. Run `df -h`, make room, and run the install command again. Do not restart the computer before that |
 | **Is every printer idle? [y/N]** | Walk to the printers and look. Type `y` only if none is printing or paused |
 | **There is no terminal to ask on, so nothing was restarted.** | Look at every printer. If all are idle, run it with `--yes`: `curl ... \| sudo bash -s -- --yes` |
 | **Stopped. printherd was not stopped or restarted.** | You did not answer `y`. Run it again when all printers are idle |
@@ -123,11 +126,12 @@ A login ends after 12 hours. That is normal.
 | **The printer's port ... is in use by another program. Close that program; printherd tries again by itself.** | OctoPrint, or the old printfarm service, uses the same printer. Stop it. Only one program can use a printer |
 | **Switched off or unplugged.** | Check the power and the cable |
 | **Connection lost** | The USB link broke during a print. The Pi can **not** switch the heaters off now. Go to the printer. Afterwards an admin presses **Clear error**. The print cannot be continued |
+| **The connection was lost during an SD card print** | The printer may still be printing. Do **not** press **Clear error** or **Restart** while it prints: that ends the print. Wait until it has finished, then press **Clear error** |
 | **printer restarted during print** | The printer lost power, or someone pressed its reset button. Take the part off the bed, then press **Clear error** |
 | **printer stopped responding: no ok for line ...** | The printer was silent for too long. Look at its screen, and check the cable. Then press **Clear error** |
 | **Heaters switched off. MINTEMP ...**, **MAXTEMP**, **Thermal Runaway**, **Printer stopped due to errors**, **kill() called** | The printer stopped itself for safety. This text is the printer's own. Look at the printer first, and find the reason. Often it is the cable or plug of the part that the text names. Then press the printer's reset button, and **Clear error** |
 
-Only an admin sees **Clear error** and **Restart**. Restart closes and opens the USB port, and that is expected to reset the printer. After a lost connection, Clear error opens the port again too.
+Only an admin sees **Clear error** and **Restart**. Restart closes and opens the USB port, and that is expected to reset the printer. After a lost connection, Clear error opens the port again too. After a lost connection during an SD card print, wait until that print has finished.
 
 ## A print does not start
 
