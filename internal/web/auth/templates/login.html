@@ -25,7 +25,9 @@
         {{if .Setup}}
         <h2>Set a password for the admin</h2>
         <p class="sub">First run. Type the setup code, then choose the admin password, at least {{.MinLen}} characters.</p>
-        <p class="sub">The setup code is in the program's log on the Pi. Run <code>journalctl -u printherd</code> there and take the newest one. If you started printherd by hand, look in that window. The code changes at every start.</p>
+        <p class="sub">The installer shows the setup code at the end. To see it again, run this on the Pi:</p>
+        <p class="cmd"><code>journalctl -u printherd -o cat | grep setup_code | tail -n 1</code></p>
+        <p class="sub">The code changes at every start. If you started printherd by hand, look in that window.</p>
         {{else}}
         <h2>Admin login</h2>
         <p class="sub">For whoever runs the farm: settings, names and fixing errors.</p>
