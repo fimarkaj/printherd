@@ -24,7 +24,7 @@ The state of a print that the printer is holding until a person deals with it at
 _Avoid_: error, paused
 
 **Busy printer**:
-A printer with a print that would end if printherd restarted: printing, pausing, paused, needing attention, being cancelled, or printing from its own SD card.
+A printer with a print that would end if printherd restarted: printing, pausing, paused, needing attention, being cancelled, or printing from its own SD card, also if the connection was lost during that SD print.
 _Avoid_: active, occupied
 
 **Linked Pi**:

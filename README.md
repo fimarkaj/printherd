@@ -14,6 +14,13 @@
 
 The first version is **v0.1.0**, and it is a beta.
 
+<!-- Remove this paragraph when v0.1.0 is released. -->
+**v0.1.0 is not released yet, so the install command below does not work today.** There is a test version, for people who want to help with testing:
+
+```
+curl -fsSL https://github.com/fimarkaj/printherd/releases/download/v0.1.0-rc.1/install.sh | sudo bash
+```
+
 **No test on a real printer has a recorded result yet.** The automatic tests use a simulated printer. [What has been tested, and what has not](docs/TESTED.md) has the full list.
 
 This project is built with the help of AI coding tools.

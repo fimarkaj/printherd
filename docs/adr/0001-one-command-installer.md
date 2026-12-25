@@ -10,6 +10,6 @@ People who own a printer often do not know Linux, and the manual install takes a
 
 ## Consequences
 
-- The script runs as root, so it must stay short enough to read. It can be downloaded and read first.
+- The script runs as root, so it must stay easy to read from top to bottom. It can be downloaded and read first.
 - The checksums protect against a damaged download. They do not protect against someone who takes over the GitHub account.
 - An update never happens by itself. The installer refuses to restart the program while a printer is busy, and no option changes that.
